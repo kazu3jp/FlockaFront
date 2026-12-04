@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Text, View } from 'react-native';
+import { Text } from 'react-native';
+import { GlassSurface } from '@/components/glass';
 
 type PreviewSectionProps = {
   title: string;
@@ -13,9 +14,9 @@ type PreviewSectionProps = {
 /** 名刺プレビュー内の白いカード（見出し＋内容） */
 export function PreviewSection({ title, children, className = 'mb-4', titleClassName = 'mb-2' }: PreviewSectionProps) {
   return (
-    <View className={`bg-white rounded-lg shadow-sm p-4 ${className}`}>
+    <GlassSurface radius={16} style={{ padding: 16 }} className={className}>
       <Text className={`text-lg font-semibold text-gray-800 ${titleClassName}`}>{title}</Text>
       {children}
-    </View>
+    </GlassSurface>
   );
 }
