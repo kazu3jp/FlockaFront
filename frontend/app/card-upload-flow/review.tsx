@@ -5,6 +5,7 @@ import { colors, fonts, radii, spacing } from '@/constants/theme';
 import { apiClient, type CardLink } from '@/utils/api';
 import { useCardDraft } from '@/components/card/useCardDraft';
 import * as Haptics from 'expo-haptics';
+import { randomUUID } from 'expo-crypto';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -30,7 +31,9 @@ export default function CardReview() {
   const { ready, clear } = useCardDraft();
   const submitting = useRef(false);
   const uploaded = useRef<string | null>(null);
+  const attemptKey = useRef<string | null>(null);
   const [phase, setPhase] = useState<'upload' | 'save' | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [error, setError] = useState('');
   const creating = phase !== null;
   const links = readLinks(linkParam);
@@ -39,11 +42,16 @@ export default function CardReview() {
     if (submitting.current || !ready || !imageUri || !name?.trim()) return;
     submitting.current = true;
     setError('');
+    setUploadProgress(null);
     setPhase(uploaded.current ? 'save' : 'upload');
     try {
-      uploaded.current ??= (await apiClient.uploadImage(imageUri)).imageKey;
+      attemptKey.current ??= randomUUID();
+      uploaded.current ??= (await apiClient.uploadImage(imageUri, setUploadProgress)).imageKey;
       setPhase('save');
-      const card = await apiClient.createCard({ card_name: name.trim(), bio: bio?.trim() || '', image_key: uploaded.current, links });
+      const card = await apiClient.createCard(
+        { card_name: name.trim(), bio: bio?.trim() || '', image_key: uploaded.current, links },
+        attemptKey.current,
+      );
       try {
         await clear();
       } catch {
@@ -66,7 +74,9 @@ export default function CardReview() {
       busy={creating}
       footer={<PrimaryButton label={error ? "再試行" : "作成する"} loading={creating} disabled={!ready || !imageUri || !name?.trim()} onPress={createCard} />}>
       {(phase || error) && <Text accessibilityLiveRegion="polite" style={{ color: colors.text }}>
-        {phase === 'upload' ? '1/2 写真を送信中…' : phase === 'save' ? '2/2 名刺を保存中…' : error}
+        {phase === 'upload'
+          ? `1/2 写真を送信中…${uploadProgress === null ? '' : ` ${uploadProgress}%`}`
+          : phase === 'save' ? '2/2 名刺を保存中…' : error}
       </Text>}
       <CardPhoto uri={imageUri} />
       <GlassSurface radius={radii.sheet} style={{ padding: spacing.md, gap: spacing.sm }}>

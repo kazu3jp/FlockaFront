@@ -3,7 +3,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useExchangeCardPreference } from '@/hooks/useExchangeCardPreference';
 import { useExchangeDisplay } from '@/hooks/useExchangeDisplay';
 import { useExchangeForeground } from '@/hooks/useExchangeForeground';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
@@ -26,12 +26,16 @@ const options = [
 ];
 
 export default function Home() {
-  const { cards, selectedId, isLoading, refreshing, onRefresh } = useMyCards();
+  const { createdCardId } = useLocalSearchParams<{ createdCardId?: string }>();
+  const handledCardId = useRef<string | null>(null);
+  const pendingCardId = createdCardId !== handledCardId.current ? createdCardId : undefined;
+  const { cards, selectedId, loadedCards, isLoading, refreshing, onRefresh } = useMyCards(createdCardId);
   const { user } = useAuth();
   const { preferredCardId, ready, select } = useExchangeCardPreference(user?.id);
-  const selectedCard = ready ? cards.find(({ id }) => id === preferredCardId)
+  const createdCard = pendingCardId ? cards.find(({ id }) => id === pendingCardId) : undefined;
+  const selectedCard = ready ? createdCard ?? cards.find(({ id }) => id === preferredCardId)
     ?? cards.find(({ id }) => id === selectedId) : undefined;
-  const activeCardId = selectedCard?.id ?? (isLoading ? preferredCardId : null);
+  const activeCardId = selectedCard?.id ?? (!loadedCards ? preferredCardId : null);
   const [width, setWidth] = useState(0);
   const focused = useIsFocused();
   const foreground = useExchangeForeground();
@@ -68,6 +72,14 @@ export default function Home() {
   useEffect(() => {
     if (ready && selectedCard && selectedCard.id !== preferredCardId) select(selectedCard.id);
   }, [preferredCardId, ready, select, selectedCard]);
+
+  useEffect(() => {
+    if (!createdCard || !ready || !focused || !width) return;
+    handledCardId.current = createdCard.id;
+    pager.current?.scrollTo({ x: 0, animated: false });
+    updatePage(0);
+    router.setParams({ createdCardId: undefined });
+  }, [createdCard, focused, ready, updatePage, width]);
 
   useEffect(() => {
     pager.current?.scrollTo({ x: width * pageIndex.current, animated: false });
@@ -108,7 +120,7 @@ export default function Home() {
             {(selectedCard || qrValue) && (
               <CardQRCode value={qrValue} isGenerating={isGeneratingQR} cardName={selectedCard?.card_name ?? cachedCardName ?? ''} onRetry={retry} />
             )}
-            {ready && !isLoading && !cards.length && (
+            {ready && loadedCards && !cards.length && (
               <Text style={{ color: colors.text, fontFamily: fonts.bold, textAlign: 'center' }}>名刺を作成すると、交換用QRを表示できます</Text>
             )}
           </ScrollView>

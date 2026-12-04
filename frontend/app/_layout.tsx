@@ -5,7 +5,7 @@ import {
 } from '@expo-google-fonts/zen-kaku-gothic-new';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, usePathname, useRootNavigationState } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -13,10 +13,25 @@ import { Image, View } from 'react-native';
 import 'react-native-reanimated';
 
 import { APP_BACKGROUND_COLOR } from '@/constants/ui';
-import { AuthProvider } from '@/contexts/AuthContext';
+import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { useColorScheme } from '@/hooks/useColorScheme';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
+
+function StartupSplash() {
+  const { isLoading, isAuthenticated } = useAuth();
+  const pathname = usePathname();
+  const navigation = useRootNavigationState();
+
+  useEffect(() => {
+    if (!navigation?.key || isLoading || (isAuthenticated && pathname === '/')) return;
+
+    const frame = requestAnimationFrame(() => void SplashScreen.hideAsync().catch(() => {}));
+    return () => cancelAnimationFrame(frame);
+  }, [isAuthenticated, isLoading, navigation?.key, pathname]);
+
+  return null;
+}
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
@@ -26,10 +41,6 @@ export default function RootLayout() {
     ZenKakuGothicNew_500Medium,
     ZenKakuGothicNew_700Bold,
   });
-
-  useEffect(() => {
-    if (loaded || fontError) void SplashScreen.hideAsync().catch(() => {});
-  }, [loaded, fontError]);
 
   if (!loaded && !fontError) return null;
 
@@ -60,6 +71,7 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false, gestureEnabled: false }} />
             <Stack.Screen name="+not-found" />
             </Stack>
+          <StartupSplash />
           <StatusBar style="auto" />
         </ThemeProvider>
       </AuthProvider>

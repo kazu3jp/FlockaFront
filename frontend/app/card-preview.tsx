@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics';
+import { randomUUID } from 'expo-crypto';
 import { useAuth } from '@/contexts/AuthContext';
 import { hasExpired, parseExchangeQR, rememberExchange, wasExchanged } from '@/components/exchange/exchangeQR';
 import { CardLinkList } from '@/components/exchange/CardLinkList';
@@ -36,6 +37,7 @@ export default function CardPreview() {
   const [isExchanging, setIsExchanging] = useState(false);
   const [received, setReceived] = useState<Card | null>(null);
   const exchangePending = useRef(false);
+  const attempt = useRef<{ qrData: string; cardId: string; key: string; memo: string } | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [exchangeError, setExchangeError] = useState('');
   const { user } = useAuth();
@@ -80,10 +82,22 @@ export default function CardPreview() {
     exchangePending.current = true;
     setIsExchanging(true);
     try {
+      if (attempt.current?.qrData !== qrData || attempt.current.cardId !== selectedCardId) {
+        attempt.current = {
+          qrData,
+          cardId: selectedCardId,
+          key: randomUUID(),
+          memo: memo.trim() || `QRコード交換 (${new Date().toLocaleDateString()})`,
+        };
+      }
       await apiClient.exchangeWithQRCode(
         qrData,
         selectedCardId,
-        memo.trim() || `QRコード交換 (${new Date().toLocaleDateString()})`
+        attempt.current.memo,
+        undefined,
+        undefined,
+        undefined,
+        attempt.current.key,
       );
       // 交換結果は簡易データなので、確認済みの名刺情報を引き継ぐ。
       rememberExchange(user.id, qr);
@@ -133,7 +147,7 @@ export default function CardPreview() {
                     </View>
                   </GlassSurface>
                 )}
-                <GlassTextField label="メモ（任意）" placeholder="どこで、どんな話をした？" value={memo} onChangeText={setMemo} multiline maxLength={80} style={{ minHeight: 80, textAlignVertical: 'top', paddingVertical: 12 }} />
+                <GlassTextField label="メモ（任意）" placeholder="どこで、どんな話をした？" value={memo} onChangeText={setMemo} editable={!isExchanging && !exchangeError && !received} multiline maxLength={80} style={{ minHeight: 80, textAlignVertical: 'top', paddingVertical: 12 }} />
                 <Text style={{ color: colors.secondaryText, textAlign: 'right' }}>{memo.length}/80文字</Text>
               </ScrollView>
               <View style={{ paddingHorizontal: 24, paddingBottom: 12 }}>
