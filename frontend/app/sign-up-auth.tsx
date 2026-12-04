@@ -1,6 +1,7 @@
-import { PrimaryButton, SecondaryButton } from '@/components/glass';
+import { AppText, GlassSurface, Icon, TextButton } from '@/components/glass';
 import { AuthCardLayout } from '@/components/layout/AuthCardLayout';
-import { Alert } from 'react-native';
+import { shadows, spacing } from '@/constants/theme';
+import { Alert, StyleSheet, View } from 'react-native';
 import { useAuth } from '@/contexts/AuthContext';
 import { confirmAlert } from '@/utils/alert';
 import { apiClient } from '@/utils/api';
@@ -68,24 +69,52 @@ export default function SignUpAuth() {
     }
   };
 
+  const cooling = cooldownSeconds > 0;
+  const resendLabel = cooling ? `再送まで ${formatSeconds(cooldownSeconds)}` : '認証メールを再送';
+
+  // 再送は待ち時間つきの文字ボタン。主ボタンは置かない（メールアプリを開く手段が OS ごとに無いため）
   return (
     <AuthCardLayout
-      title="メールを確認"
-      subtitle={email ? `${email}\n届いたメールのリンクを開いて、認証を完了してください。` : '届いたメールのリンクを開いて、認証を完了してください。'}
-      icon="mail-outline"
+      centered
       step={1}
+      onBack={() => router.replace('/')}
       footer={
         <>
-          <PrimaryButton
-            label={cooldownSeconds > 0 ? `再送まであと ${cooldownSeconds} 秒` : '認証メールを再送する'}
+          <TextButton
+            label={resendLabel}
+            accessibilityHint="届いていないときに、認証メールをもう一度送ります"
             onPress={handleResend}
             loading={loading}
-            disabled={cooldownSeconds > 0}
+            disabled={cooling}
           />
-          <SecondaryButton label="別のメールアドレスで登録" onPress={handleLogoutAndSignup} loading={loggingOut} />
-          <SecondaryButton label="ホームへ" onPress={() => router.replace('/')} />
+          <TextButton label="別のメールアドレスで登録" tone="muted" onPress={handleLogoutAndSignup} loading={loggingOut} />
         </>
       }
-    />
+    >
+      <View style={styles.center}>
+        <GlassSurface radius={48} style={styles.icon}>
+          <Icon name="mail" size={36} strokeWidth={1.4} />
+        </GlassSurface>
+        <View style={styles.texts}>
+          <AppText variant="title" style={styles.centerText}>メールを確認</AppText>
+          {email && <AppText tone="secondary" style={styles.centerText} numberOfLines={1}>{email}</AppText>}
+          <AppText variant="caption" tone="muted" style={styles.centerText}>届いたリンクを開くと登録が完了します</AppText>
+        </View>
+      </View>
+    </AuthCardLayout>
   );
 }
+
+/** 秒を「0:48」の形にする */
+function formatSeconds(totalSeconds: number) {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+const styles = StyleSheet.create({
+  center: { alignItems: 'center', gap: spacing.md },
+  icon: { width: 96, height: 96, alignItems: 'center', justifyContent: 'center', ...shadows.floating },
+  texts: { alignItems: 'center', gap: spacing.xs },
+  centerText: { textAlign: 'center' },
+});

@@ -1,4 +1,4 @@
-import { GlassBackground, PrimaryButton, SecondaryButton } from '@/components/glass';
+import { GlassBackground, PrimaryButton, TextButton } from '@/components/glass';
 import { AuthCardLayout } from '@/components/layout/AuthCardLayout';
 import { AppLogo } from '@/components/layout/AppLogo';
 import { LoadingView } from '@/components/layout/LoadingView';
@@ -29,10 +29,10 @@ export default function HomeScreen() {
 
   // 未認証の場合はスタート画面を表示
   return (
-    <AuthCardLayout footer={
+    <AuthCardLayout centered footer={
       <>
         <PrimaryButton label="はじめる" onPress={() => router.navigate('/sign-up')} />
-        <SecondaryButton label="ログイン" onPress={() => router.navigate('/sign-in')} />
+        <TextButton label="ログイン" onPress={() => router.navigate('/sign-in')} />
       </>
     }>
       <AppLogo />

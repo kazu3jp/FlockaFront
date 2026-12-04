@@ -34,14 +34,14 @@ export default function ForgotPassword() {
 
   return (
     <AuthCardLayout
-      title="パスワードをリセットする"
-      subtitle="登録済みのメールアドレスにリセット用のメールを送信します。"
+      title="パスワード再設定"
+      subtitle="登録したメールに再設定のリンクを送ります"
       onBack={() => router.replace('/sign-in')}
-      footer={<PrimaryButton label="リセットメールを送信する" onPress={handleRequest} loading={loading} />}
+      footer={<PrimaryButton label="メールを送る" onPress={handleRequest} loading={loading} />}
     >
       <GlassTextField
         label="メールアドレス"
-        placeholder="sample@example.com"
+        placeholder="name@example.com"
         value={email}
         onChangeText={setEmail}
         autoCapitalize="none"
