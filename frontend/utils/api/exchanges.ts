@@ -15,13 +15,13 @@ const QR_TOKEN_INFO_TTL_MS = 30 * 60 * 1000;
 const emptyQRExchangeLogs = (): QRExchangeLogsResult => ({ logs: [], total: 0, newLogs: 0 });
 
 interface CollectionsResponse {
-  collections: {
+  collections: (Pick<CollectionItem, 'my_card_id' | 'my_card_name' | 'my_card_image_url'> & {
     id: string;
     card: Card;
     memo?: string;
     location: string | null;
     collected_at: string;
-  }[];
+  })[];
   total: number;
 }
 
@@ -108,6 +108,9 @@ export function createExchangesApi(http: HttpClient) {
       if (response.success && response.data) {
         return response.data.collections.map((item) => ({
           id: item.id,
+          my_card_id: item.my_card_id ?? null,
+          my_card_name: item.my_card_name ?? null,
+          my_card_image_url: item.my_card_image_url ?? null,
           card: item.card,
           memo: item.memo,
           location_name: item.location || undefined,

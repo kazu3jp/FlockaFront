@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CollectionCardImage } from '@/components/collection/CollectionGridItem';
 import { CollectionState } from '@/components/collection/CollectionStates';
+import { ExchangeCardThumbnail } from '@/components/collection/ExchangeCardThumbnail';
 import { GlassBackground, GlassIconButton, GlassSurface, GlassTextField, PrimaryButton, SecondaryButton } from '@/components/glass';
 import { colors, fonts, radii, spacing } from '@/constants/theme';
 import { confirmAlert } from '@/utils/alert';
@@ -186,6 +187,14 @@ export default function CardDetail() {
                   ))}
                 </View>
               )}
+              {!!exchangeData.my_card_name && (
+                <View style={styles.exchangeCard}>
+                  <ExchangeCardThumbnail imageUrl={exchangeData.my_card_image_url} />
+                  <Text numberOfLines={1} style={[styles.body, styles.metadataText]}>
+                    <Text style={styles.linkLabel}>{exchangeData.my_card_name}</Text> の名刺で交換
+                  </Text>
+                </View>
+              )}
               <View style={styles.metadata}>
                 <View style={styles.metadataItem}>
                   <Ionicons name="calendar-outline" size={18} color={colors.text} />
@@ -243,6 +252,7 @@ const styles = StyleSheet.create({
   links: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   link: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
   linkLabel: { fontFamily: fonts.bold, color: colors.text },
+  exchangeCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   metadata: {
     flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.sm,
     borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.inactive,

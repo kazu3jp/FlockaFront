@@ -31,15 +31,17 @@ export function CollectionCardImage({ card }: { card: CollectionItem['card'] }) 
   );
 }
 
-export function CollectionGridItem({ item }: { item: CollectionItem }) {
+export function CollectionGridItem({ item, showExchangeCard }: { item: CollectionItem; showExchangeCard: boolean }) {
+  const exchangeCard = showExchangeCard ? item.my_card_name : null;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${item.card.card_name}の名刺を開く`}
+      accessibilityLabel={`${item.card.card_name}の名刺を開く${exchangeCard ? `、${exchangeCard}の名刺で交換` : ''}`}
       style={({ pressed }) => [styles.cell, pressed && styles.pressed]}
       onPress={() => router.push({ pathname: '/card-detail', params: { id: item.id } })}
     >
       <CollectionCardImage card={item.card} />
+      {!!exchangeCard && <Text numberOfLines={1} style={styles.label}>{exchangeCard}</Text>}
     </Pressable>
   );
 }
@@ -47,6 +49,11 @@ export function CollectionGridItem({ item }: { item: CollectionItem }) {
 const styles = StyleSheet.create({
   cell: { flex: 1 },
   pressed: { opacity: 0.7 },
+  label: {
+    position: 'absolute', top: 6, left: 6, maxWidth: '90%', borderRadius: 8,
+    paddingHorizontal: 6, backgroundColor: 'rgba(17,17,19,0.78)',
+    color: colors.white, fontFamily: fonts.bold, fontSize: 10, lineHeight: 16,
+  },
   imageFrame: {
     width: '100%', aspectRatio: CARD_ASPECT_RATIO, borderRadius: 6, overflow: 'hidden',
     backgroundColor: colors.mist, alignItems: 'center', justifyContent: 'center', gap: spacing.xs,
