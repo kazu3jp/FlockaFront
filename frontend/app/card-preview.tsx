@@ -5,7 +5,7 @@ import { GlassBackground, GlassIconButton, GlassSurface, GlassTextField, Primary
 import { LoadingView } from '@/components/layout/LoadingView';
 import { ExchangeReceived } from '@/components/QRExchangeLogPreview';
 import { colors, fonts } from '@/constants/theme';
-import { alertAndGoBack, confirmAlert } from '@/utils/alert';
+import { confirmAlert } from '@/utils/alert';
 import { apiClient, type Card, type QRTokenInfo } from '@/utils/api';
 import { getErrorMessage } from '@/utils/errors';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -13,6 +13,14 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
+function closePreview() {
+  if (router.canGoBack()) {
+    router.back();
+  } else {
+    router.replace('/(tabs)/home');
+  }
+}
 
 export default function CardPreview() {
   const { qrData, selectedCardId, selectedCardName } = useLocalSearchParams<{
@@ -29,7 +37,8 @@ export default function CardPreview() {
 
   useEffect(() => {
     if (!qrData) {
-      alertAndGoBack('エラー', 'QRコードデータが見つかりません。');
+      setIsLoading(false);
+      Alert.alert('エラー', 'QRコードデータが見つかりません。', [{ text: 'OK', onPress: closePreview }]);
       return;
     }
 
@@ -41,7 +50,7 @@ export default function CardPreview() {
       if (!current) return;
       setCardData(null);
       const message = getErrorMessage(error, '不明なエラー');
-      alertAndGoBack('名刺情報取得エラー', `名刺情報の取得に失敗しました。\n詳細: ${message}\n\nQRコードの有効期限が切れている可能性があります。`);
+      Alert.alert('名刺情報取得エラー', `名刺情報の取得に失敗しました。\n詳細: ${message}\n\nQRコードの有効期限が切れている可能性があります。`, [{ text: 'OK', onPress: closePreview }]);
     }).finally(() => {
       if (current) setIsLoading(false);
     });
@@ -79,7 +88,7 @@ export default function CardPreview() {
     message: '名刺の交換をキャンセルしますか？',
     cancelText: '続ける',
     confirmText: 'キャンセル',
-    onConfirm: () => router.back(),
+    onConfirm: closePreview,
   });
 
   return (
@@ -121,7 +130,7 @@ export default function CardPreview() {
           ) : (
             <View style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 16 }}>
               <Text style={{ color: colors.text, textAlign: 'center' }}>名刺情報の読み込みに失敗しました</Text>
-              <SecondaryButton label="戻る" onPress={() => router.back()} />
+              <SecondaryButton label="戻る" onPress={closePreview} />
             </View>
           )}
         </KeyboardAvoidingView>

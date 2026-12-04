@@ -37,8 +37,10 @@ export function MyCardCarousel({ cards, selectedId, onSelect, isLoading }: MyCar
     );
   }
 
+  // 1枚のときは、スワイプで追加ボタンを開けるまま、隣の枠だけを隠す。
+  const viewportWidth = cards.length === 1 ? Math.min(width, ITEM_WIDTH) : width;
   // 左右の余白（名刺が画面中央に来るように）
-  const sideMargin = Math.max(0, (width - HOME_CARD_WIDTH) / 2);
+  const sideMargin = Math.max(0, (viewportWidth - HOME_CARD_WIDTH) / 2);
   // 各名刺が中央に来る位置
   const snapOffsets = items.map((_, index) => index * ITEM_WIDTH);
 
@@ -56,6 +58,7 @@ export function MyCardCarousel({ cards, selectedId, onSelect, isLoading }: MyCar
   return (
     <FlatList
       className="max-h-72"
+      style={{ width: viewportWidth, alignSelf: 'center' }}
       data={items}
       horizontal
       nestedScrollEnabled

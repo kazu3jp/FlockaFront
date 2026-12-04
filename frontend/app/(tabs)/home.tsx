@@ -1,4 +1,4 @@
-import { router, Stack } from 'expo-router';
+import { router } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
@@ -43,7 +43,6 @@ export default function Home() {
 
   return (
     <GlassBackground>
-      <Stack.Screen options={{ headerShown: false }} />
       <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1 }}>
         <View style={{ width: 250, alignSelf: 'center', marginTop: 12, marginBottom: 24 }}>
           <SegmentedSwitch options={options} value={page} onChange={openPage} />

@@ -55,7 +55,10 @@ export default function MyPage() {
               accessibilityLabel={`${card.card_name}を編集`}
               style={({ pressed }) => pressed && styles.pressed}
               onPress={() => router.push({ pathname: '/edit-card', params: { id: card.id } })}>
-              <CardPhoto uri={card.image_key ? apiClient.getCardImageUrl(card.image_key) : null} />
+              <CardPhoto
+                uri={apiClient.resolveCardImageUrl(card.image_url, card.image_key)}
+                fallbackSource={require('../../assets/images/sample-profile-card.png')}
+              />
               <Text style={styles.cardName}>{card.card_name}</Text>
             </Pressable>
           ))}
