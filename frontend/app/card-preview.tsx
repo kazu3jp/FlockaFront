@@ -82,22 +82,6 @@ export default function CardPreview() {
     onConfirm: () => router.back(),
   });
 
-  const handleDelete = (cardId: string) => confirmAlert({
-    title: '名刺を削除',
-    message: 'この名刺をコレクションから削除しますか？',
-    confirmText: '削除',
-    onConfirm: async () => {
-      try {
-        await apiClient.deleteCollection(cardId);
-        Alert.alert('削除成功', '名刺がコレクションから削除されました。', [
-          { text: 'OK', onPress: () => router.dismissTo('/(tabs)/home') },
-        ]);
-      } catch {
-        Alert.alert('削除エラー', '名刺の削除に失敗しました。再度お試しください。');
-      }
-    },
-  });
-
   return (
     <GlassBackground>
       <Stack.Screen options={{ headerShown: false }} />
@@ -129,9 +113,8 @@ export default function CardPreview() {
                 <GlassTextField label="メモ（任意）" placeholder="どこで、どんな話をした？" value={memo} onChangeText={setMemo} multiline maxLength={80} style={{ minHeight: 80, textAlignVertical: 'top', paddingVertical: 12 }} />
                 <Text style={{ color: colors.secondaryText, textAlign: 'right' }}>{memo.length}/80文字</Text>
               </ScrollView>
-              <View style={{ paddingHorizontal: 24, paddingBottom: 12, gap: 8 }}>
+              <View style={{ paddingHorizontal: 24, paddingBottom: 12 }}>
                 <PrimaryButton label="名刺を交換する" loading={isExchanging} disabled={!!received} onPress={handleExchange} />
-                <SecondaryButton label="コレクションから削除" disabled={isExchanging || !!received} onPress={() => handleDelete(cardData.cardId)} />
               </View>
               {received && <ExchangeReceived visible card={received} sentCardName={selectedCardName} onClose={() => router.dismissTo('/(tabs)/home')} />}
             </>
