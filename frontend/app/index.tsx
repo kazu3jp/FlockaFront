@@ -19,7 +19,7 @@ export default function HomeScreen() {
     router.replace(user.email_verified ? '/(tabs)/home' : '/sign-up-auth');
   }, [isFocused, isAuthenticated, isLoading, user]);
 
-  if (isLoading) {
+  if (isLoading || isAuthenticated) {
     return (
       <GlassBackground>
         <LoadingView message="読み込み中..." />

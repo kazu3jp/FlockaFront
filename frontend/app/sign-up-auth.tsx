@@ -1,91 +1,86 @@
+import { AuthError, authError, useAuthSubmission } from '@/components/auth/AuthForm';
 import { PrimaryButton, SecondaryButton } from '@/components/glass';
 import { AuthCardLayout } from '@/components/layout/AuthCardLayout';
-import { Alert } from 'react-native';
+import { colors } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
-import { confirmAlert } from '@/utils/alert';
 import { apiClient } from '@/utils/api';
-import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import * as Haptics from 'expo-haptics';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { Text } from 'react-native';
 
-/** 認証メールを再送できるようになるまでの秒数 */
-const COOLDOWN_SECONDS = 60;
+const cooldownMs = 60_000;
 
 export default function SignUpAuth() {
   const { user, logout } = useAuth();
-  const { email: enteredEmail } = useLocalSearchParams<{ email?: string }>();
-  const email = user?.email ?? enteredEmail;
-  const [loading, setLoading] = useState(false);
-  const [loggingOut, setLoggingOut] = useState(false);
-  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  const { email: enteredEmail, sentAt } = useLocalSearchParams<{ email?: string; sentAt?: string }>();
+  const email = enteredEmail ?? user?.email;
+  const nextSendAt = useRef(sentAt && Number.isFinite(Number(sentAt))
+    ? Math.min(Number(sentAt), Date.now()) + cooldownMs : 0);
+  const [seconds, setSeconds] = useState(() => Math.max(0, Math.ceil((nextSendAt.current - Date.now()) / 1000)));
+  const [error, setError] = useState<string>();
+  const [sent, setSent] = useState(false);
+  const { loading, submit } = useAuthSubmission();
+  const [action, setAction] = useState<'resend' | 'sign-up'>();
 
-  // 再送クールダウンのカウントダウン（1秒ごとに1減らし、0で止まる）
   useEffect(() => {
-    if (cooldownSeconds <= 0) return;
-    const timer = setTimeout(() => setCooldownSeconds((s) => Math.max(s - 1, 0)), 1000);
+    if (seconds <= 0) return;
+    const timer = setTimeout(() => setSeconds(Math.max(0, Math.ceil((nextSendAt.current - Date.now()) / 1000))), 1000);
     return () => clearTimeout(timer);
-  }, [cooldownSeconds]);
+  }, [seconds]);
 
-  const handleResend = async () => {
-    if (!email) {
-      confirmAlert({
-        title: 'ユーザー情報がありません',
-        message: 'サインアップ画面からメールアドレスを入力してください。',
-        confirmText: 'サインアップへ',
-        destructive: false,
-        onConfirm: () => router.push('/sign-up'),
-      });
-      return;
-    }
-
-    if (cooldownSeconds > 0) {
-      Alert.alert('お待ちください', `認証メールはあと ${cooldownSeconds} 秒後に再送可能です。`);
-      return;
-    }
-
+  const handleResend = () => submit(async () => {
+    if (!email || Date.now() < nextSendAt.current) return;
+    setError(undefined);
+    setSent(false);
+    setAction('resend');
     try {
-      setLoading(true);
       await apiClient.resendVerificationEmail(email);
-      Alert.alert('送信受付', '認証が必要な場合はメールが届きます。メールボックスを確認してください。');
-      setCooldownSeconds(COOLDOWN_SECONDS);
-    } catch (error) {
-      console.error('Resend verification failed:', error);
-      Alert.alert('送信失敗', '認証メールの再送に失敗しました。時間をおいて再度お試しください。');
-    } finally {
-      setLoading(false);
+      nextSendAt.current = Date.now() + cooldownMs;
+      setSeconds(cooldownMs / 1000);
+      setSent(true);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    } catch (cause) {
+      setError(authError(cause, '確認メールを再送できませんでした。時間をおいて再試行してください。'));
     }
-  };
+  });
 
-  const handleLogoutAndSignup = async () => {
-    try {
-      setLoggingOut(true);
-      await logout();
-      router.replace('/sign-up');
-    } catch (error) {
-      console.error('Logout error:', error);
-      Alert.alert('エラー', 'ログアウトに失敗しました。');
-    } finally {
-      setLoggingOut(false);
-    }
-  };
+  const handleLogoutAndSignup = () => submit(async () => {
+    setAction('sign-up');
+    if (user) await logout();
+    router.replace('/sign-up');
+  });
 
   return (
     <AuthCardLayout
       title="メールを確認"
-      subtitle={email ? `${email}\n届いたメールのリンクを開いて、認証を完了してください。` : '届いたメールのリンクを開いて、認証を完了してください。'}
-      icon="mail-outline"
       step={1}
+      icon="mail-outline"
+      subtitle={email ? `${email}\n届いたメールのリンクを開いて、認証を完了してください。` : '新規登録画面でメールアドレスを入力してください。'}
       footer={
         <>
           <PrimaryButton
-            label={cooldownSeconds > 0 ? `再送まであと ${cooldownSeconds} 秒` : '認証メールを再送する'}
+            label={seconds > 0 ? `再送まであと ${seconds} 秒` : '認証メールを再送する'}
             onPress={handleResend}
-            loading={loading}
-            disabled={cooldownSeconds > 0}
+            loading={loading && action === 'resend'}
+            disabled={loading || !email || seconds > 0}
           />
-          <SecondaryButton label="別のメールアドレスで登録" onPress={handleLogoutAndSignup} loading={loggingOut} />
-          <SecondaryButton label="ホームへ" onPress={() => router.replace('/')} />
+          <SecondaryButton
+            label="別のメールアドレスで登録"
+            onPress={handleLogoutAndSignup}
+            loading={loading && action === 'sign-up'}
+            disabled={loading}
+          />
+          <SecondaryButton
+            label="ログインへ"
+            onPress={() => router.replace({ pathname: '/sign-in', params: { email } })}
+            disabled={loading}
+          />
         </>
       }
-    />
+    >
+      {sent && <Text accessibilityLiveRegion="polite" style={{ color: colors.text }}>認証が必要な場合は確認メールが届きます。</Text>}
+      {error && <AuthError message={error} />}
+    </AuthCardLayout>
   );
 }
