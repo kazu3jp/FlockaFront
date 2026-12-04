@@ -3,19 +3,21 @@ import { AuthCardLayout } from '@/components/layout/AuthCardLayout';
 import { AppLogo } from '@/components/layout/AppLogo';
 import { LoadingView } from '@/components/layout/LoadingView';
 import { useAuth } from '@/contexts/AuthContext';
+import { useIsFocused } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useEffect } from 'react';
 import "../global.css";
 
 export default function HomeScreen() {
   const { isAuthenticated, isLoading, user } = useAuth();
+  const isFocused = useIsFocused();
 
   useEffect(() => {
-    if (isLoading || !isAuthenticated || !user) return;
+    if (!isFocused || isLoading || !isAuthenticated || !user) return;
 
     // メール認証済みならホーム画面へ、未完了なら認証画面へ
     router.replace(user.email_verified ? '/(tabs)/home' : '/sign-up-auth');
-  }, [isAuthenticated, isLoading, user]);
+  }, [isFocused, isAuthenticated, isLoading, user]);
 
   if (isLoading) {
     return (

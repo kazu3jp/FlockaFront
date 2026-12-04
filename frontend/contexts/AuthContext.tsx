@@ -7,7 +7,7 @@ interface AuthContextType {
   user: User | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<User>;
   logout: () => Promise<void>;
   checkAuthStatus: () => Promise<void>;
 }
@@ -61,6 +61,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     try {
       const loginResponse = await apiClient.login(email, password);
       setUser(loginResponse.user);
+      return loginResponse.user;
     } catch (error) {
       console.error('Login failed:', error);
       throw error;

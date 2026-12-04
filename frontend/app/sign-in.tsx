@@ -100,8 +100,8 @@ export default function SignIn() {
 
     setIsLoading(true);
     try {
-      // ログイン成功時はアラートを表示せず、AuthContext が自動的にリダイレクトする
-      await login(email.trim(), password);
+      const user = await login(email.trim(), password);
+      router.replace(user.email_verified ? '/(tabs)/home' : '/sign-up-auth');
     } catch (error) {
       console.error('Login error:', error);
       showSignInError(error);
