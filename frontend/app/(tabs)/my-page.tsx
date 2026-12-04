@@ -1,11 +1,18 @@
-import { router } from 'expo-router';
-import { Alert, Pressable, Text, View } from 'react-native';
-import { APP_BACKGROUND_COLOR } from '@/constants/ui';
+import { CardPhoto } from '@/components/card/CardPhoto';
+import { GlassBackground, GlassIconButton, GlassSurface, SecondaryButton } from '@/components/glass';
+import { colors, fonts, spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
+import { useMyCards } from '@/hooks/useMyCards';
 import { confirmAlert } from '@/utils/alert';
+import { apiClient } from '@/utils/api';
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function MyPage() {
   const { logout, user } = useAuth();
+  const { cards, isLoading, refreshing, onRefresh } = useMyCards();
 
   const handleLogout = () => {
     confirmAlert({
@@ -25,13 +32,55 @@ export default function MyPage() {
   };
 
   return (
-    <View className="flex-1 items-center justify-center" style={{ backgroundColor: APP_BACKGROUND_COLOR }}>
-      {/* ユーザーのメールのみ表示 */}
-      <Text className="text-lg mb-6">{user?.email || ''}</Text>
-
-      <Pressable onPress={handleLogout} className="bg-red-500 px-8 py-4 rounded-lg">
-        <Text className="text-white font-bold text-lg">ログアウト</Text>
-      </Pressable>
-    </View>
+    <GlassBackground>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
+          <Text accessibilityRole="header" style={styles.title}>マイページ</Text>
+          <View style={styles.heading}>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>自分の名刺</Text>
+            <GlassIconButton
+              accessibilityLabel="名刺を作成"
+              icon={<Ionicons name="add" size={24} color={colors.text} />}
+              onPress={() => router.push('/create-card')}
+            />
+          </View>
+          {isLoading && !cards.length && <ActivityIndicator color={colors.text} />}
+          {!isLoading && !cards.length && <Text style={styles.detail}>名刺がありません</Text>}
+          {cards.map((card) => (
+            <Pressable
+              key={card.id}
+              accessibilityRole="button"
+              accessibilityLabel={`${card.card_name}を編集`}
+              style={({ pressed }) => pressed && styles.pressed}
+              onPress={() => router.push({ pathname: '/edit-card', params: { id: card.id } })}>
+              <CardPhoto uri={card.image_key ? apiClient.getCardImageUrl(card.image_key) : null} />
+              <Text style={styles.cardName}>{card.card_name}</Text>
+            </Pressable>
+          ))}
+          <View style={styles.account}>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>アカウント</Text>
+            <GlassSurface style={styles.email}>
+              <Text style={styles.detail}>{user?.email ?? ''}</Text>
+            </GlassSurface>
+            <SecondaryButton label="ログアウト" onPress={handleLogout} />
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    </GlassBackground>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  content: { padding: spacing.md, gap: spacing.sm },
+  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: { color: colors.text, fontFamily: fonts.bold, fontSize: 28 },
+  sectionTitle: { color: colors.text, fontFamily: fonts.bold, fontSize: 20 },
+  detail: { color: colors.secondaryText, fontFamily: fonts.regular, fontSize: 16 },
+  cardName: { color: colors.text, fontFamily: fonts.bold, fontSize: 16, marginTop: spacing.xs },
+  account: { gap: spacing.sm, marginTop: spacing.lg },
+  email: { padding: spacing.sm },
+  pressed: { opacity: 0.7 },
+});
