@@ -4,12 +4,15 @@ import { MAX_CARD_LINKS } from '@/components/card/cardLinks';
 import { useInputLinksParams } from '@/components/card/cardUploadFlow';
 import { AppText, PrimaryButton } from '@/components/glass';
 import { spacing } from '@/constants/theme';
+import { useCardDraft } from '@/components/card/useCardDraft';
 import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 export default function InputLinks() {
   const { imageUri, name, bio } = useInputLinksParams();
-  const editor = useLinkEditor();
+  // リンクと追加しかけの入力は下書きに残す
+  const { draft, ready, update } = useCardDraft();
+  const editor = useLinkEditor({ values: draft, update: (patch) => void update(patch) });
 
   const review = () => {
     // 追加しかけのリンクがあれば、それも含めて確認へ（不完全なら知らせて止まる）
@@ -26,12 +29,12 @@ export default function InputLinks() {
       title="リンク"
       step={2}
       thumbnail={<PhotoThumb uri={imageUri} />}
-      footer={<PrimaryButton label="確認へ" disabled={!imageUri || !name?.trim()} onPress={review} />}>
+      footer={<PrimaryButton label="確認へ" disabled={!ready || !imageUri || !name?.trim() || Boolean(editor.error)} onPress={review} />}>
       <View style={styles.section}>
         <AppText variant="caption">
           受け取った人が開けるリンク（任意・{editor.links.length} / {MAX_CARD_LINKS}）
         </AppText>
-        <LinkEditor editor={editor} showLabel={false} />
+        <LinkEditor editor={editor} showLabel={false} disabled={!ready} />
       </View>
     </CardFormScreen>
   );

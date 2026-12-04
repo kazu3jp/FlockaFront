@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { html } from 'hono/html';
 import { authMiddleware, getCurrentUser } from '../middleware/auth';
+import { insertReceipt, readReceipt } from '../utils/idempotency';
 import type { HonoEnv, CreateCardRequest, UpdateCardRequest, Card, UploadUrlRequest, GenerateQRRequest, ShareCardRequest } from '../types';
 import { 
   generateExchangeToken, 
@@ -221,7 +222,13 @@ cards.get('/image/*', async (c) => {
  */
 cards.post('/', authMiddleware, async (c) => {
   try {
-    const currentUser = getCurrentUser(c);
+    const { userId } = getCurrentUser(c);
+    const db = c.env.DB;
+    const key = c.req.header('Idempotency-Key')?.trim();
+    if (key) {
+      const receipt = await readReceipt(db, userId, 'card-create', key);
+      if (receipt) return c.json(JSON.parse(receipt), 201);
+    }
     const body: CreateCardRequest = await c.req.json();
     const { card_name, bio, image_key, links } = body;
 
@@ -250,27 +257,37 @@ cards.post('/', authMiddleware, async (c) => {
     // linksをJSON文字列に変換
     const linksJson = links ? JSON.stringify(links) : null;
 
-    // カードをデータベースに保存
-    const cardId = crypto.randomUUID();
-    await c.env.DB.prepare(
-      'INSERT INTO cards (id, user_id, card_name, bio, image_key, links) VALUES (?, ?, ?, ?, ?, ?)'
-    ).bind(cardId, currentUser.userId, card_name, bio || null, image_key || null, linksJson).run();
-
-    // 作成されたカードを取得
-    const createdCard = await c.env.DB.prepare(
-      'SELECT * FROM cards WHERE id = ?'
-    ).bind(cardId).first() as Card;
-
-    const imageUrl = cardImageUrl(createdCard.image_key);
-
-    return c.json({
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
+    const result = {
       success: true,
       data: {
-        ...createdCard,
-        links: createdCard.links ? JSON.parse(createdCard.links) : null,
-        imageUrl,
+        id,
+        user_id: userId,
+        card_name,
+        bio: bio || null,
+        image_key: image_key || null,
+        links: links || null,
+        created_at: createdAt,
+        imageUrl: cardImageUrl(image_key),
       },
-    }, 201);
+    };
+    const insertCard = db.prepare(
+      'INSERT INTO cards (id, user_id, card_name, bio, image_key, links, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).bind(id, userId, card_name, bio || null, image_key || null, linksJson, createdAt);
+
+    if (!key) {
+      await insertCard.run();
+    } else {
+      try {
+        await db.batch([insertReceipt(db, userId, 'card-create', key, JSON.stringify(result)), insertCard]);
+      } catch (error) {
+        const receipt = await readReceipt(db, userId, 'card-create', key);
+        if (receipt) return c.json(JSON.parse(receipt), 201);
+        throw error;
+      }
+    }
+    return c.json(result, 201);
   } catch (error) {
     console.error('Create card error:', error);
     return c.json({

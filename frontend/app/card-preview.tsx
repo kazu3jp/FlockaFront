@@ -9,7 +9,10 @@ import { colors, radii, SCREEN_GUTTER, spacing } from '@/constants/theme';
 import { useMyCards } from '@/hooks/useMyCards';
 import { confirmAlert } from '@/utils/alert';
 import { apiClient, type Card, type QRTokenInfo } from '@/utils/api';
-import { getErrorMessage } from '@/utils/errors';
+import { useAuth } from '@/contexts/AuthContext';
+import { hasExpired, parseExchangeQR, rememberExchange, wasExchanged } from '@/components/exchange/exchangeQR';
+import { randomUUID } from 'expo-crypto';
+import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
@@ -63,10 +66,18 @@ export default function CardPreview() {
   const giveCard = myCards.find(({ id }) => id === giveCardId);
   const giveCardName = giveCard?.card_name ?? selectedCardName ?? '';
 
+  // 再試行で同じ交換を二重に作らないよう、試行ごとの冪等キーと内容を覚える
+  const attempt = useRef<{ qrData: string; cardId: string; key: string; memo: string } | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [exchangeError, setExchangeError] = useState('');
+  const { user } = useAuth();
+  const qr = qrData ? parseExchangeQR(qrData) : null;
+  const qrInvalid = !qr || hasExpired(qr);
+
   useEffect(() => {
-    if (!qrData) {
+    if (!qrData || qrInvalid) {
+      setCardData(null);
       setIsLoading(false);
-      Alert.alert('エラー', 'QRコードデータが見つかりません。', [{ text: 'OK', onPress: closePreview }]);
       return;
     }
 
@@ -74,37 +85,57 @@ export default function CardPreview() {
     setIsLoading(true);
     apiClient.getQRTokenInfo(qrData).then((data) => {
       if (current) setCardData(data);
-    }).catch((error: unknown) => {
-      if (!current) return;
-      setCardData(null);
-      const message = getErrorMessage(error, '不明なエラー');
-      Alert.alert('名刺情報取得エラー', `名刺情報の取得に失敗しました。\n詳細: ${message}\n\nQRコードの有効期限が切れている可能性があります。`, [{ text: 'OK', onPress: closePreview }]);
+    }).catch(() => {
+      if (current) setCardData(null);
     }).finally(() => {
       if (current) setIsLoading(false);
     });
     return () => { current = false; };
-  }, [qrData]);
+  }, [loadAttempt, qrData, qrInvalid]);
 
   const handleExchange = async () => {
     if (exchangePending.current || received) return;
-    if (!giveCardId || !qrData || !cardData) {
+    if (!giveCardId || !qrData || !qr || !cardData || !user) {
       Alert.alert('エラー', '交換に必要な情報が不足しています。');
       return;
     }
+    if (hasExpired(qr)) {
+      setExchangeError('期限切れです。戻って新しいQRを読み取ってください。');
+      return;
+    }
+    // 同じ QR で交換済みなら、もう一度送らずに届いた画面を出す
+    if (wasExchanged(user.id, qr)) {
+      setReceived(cardData.card);
+      return;
+    }
 
+    setExchangeError('');
     exchangePending.current = true;
     setIsExchanging(true);
     try {
+      if (attempt.current?.qrData !== qrData || attempt.current.cardId !== giveCardId) {
+        attempt.current = {
+          qrData,
+          cardId: giveCardId,
+          key: randomUUID(),
+          memo: memo.trim() || `QRコード交換 (${new Date().toLocaleDateString()})`,
+        };
+      }
       await apiClient.exchangeWithQRCode(
         qrData,
         giveCardId,
-        memo.trim() || `QRコード交換 (${new Date().toLocaleDateString()})`
+        attempt.current.memo,
+        undefined,
+        undefined,
+        undefined,
+        attempt.current.key,
       );
       // 交換結果は簡易データなので、確認済みの名刺情報を引き継ぐ。
+      rememberExchange(user.id, qr);
       setReceived(cardData.card);
-    } catch (error) {
-      const message = getErrorMessage(error, '不明なエラー');
-      Alert.alert('交換エラー', `名刺の交換に失敗しました。\n詳細: ${message}\n\n再度お試しください。`);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    } catch {
+      setExchangeError('交換できませんでした。通信を確認して再試行してください。');
     } finally {
       exchangePending.current = false;
       setIsExchanging(false);
@@ -177,13 +208,17 @@ export default function CardPreview() {
                   placeholder="どこで、どんな話をした？"
                   value={memo}
                   onChangeText={setMemo}
+                  editable={!isExchanging && !received}
                   multiline
                   maxLength={80}
                   style={styles.memo}
                 />
               </ScrollView>
               <View style={styles.footer}>
-                <PrimaryButton label="交換する" loading={isExchanging} disabled={!!received} onPress={handleExchange} />
+                {!!exchangeError && (
+                  <AppText variant="caption" tone="danger" accessibilityLiveRegion="polite" style={styles.error}>{exchangeError}</AppText>
+                )}
+                <PrimaryButton label={exchangeError ? '再試行する' : '交換する'} loading={isExchanging} disabled={!!received || qrInvalid} onPress={handleExchange} />
               </View>
 
               <Sheet visible={picking} onClose={() => setPicking(false)}>
@@ -221,7 +256,10 @@ export default function CardPreview() {
           ) : (
             <View style={styles.failed}>
               <MeishiCard width="fill" accessibilityLabel="" />
-              <AppText variant="body" tone="secondary" style={styles.center}>名刺を読み込めませんでした</AppText>
+              <AppText variant="body" tone="secondary" style={styles.center}>
+                {qrInvalid ? 'QRを使えません。戻って新しいQRを読み取ってください。' : '名刺を読み込めませんでした。通信を確認して再試行してください。'}
+              </AppText>
+              {!qrInvalid && <PrimaryButton label="再試行する" onPress={() => setLoadAttempt((value) => value + 1)} style={styles.retry} />}
               <SecondaryButton label="戻る" onPress={closePreview} />
             </View>
           )}
@@ -247,4 +285,6 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
   failed: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: SCREEN_GUTTER, gap: spacing.md },
   center: { textAlign: 'center' },
+  error: { marginBottom: spacing.xs },
+  retry: { alignSelf: 'stretch' },
 });

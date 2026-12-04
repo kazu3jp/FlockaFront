@@ -1,9 +1,9 @@
 import { AppText, GlassBackground, GlassIconButton, StepDots } from '@/components/glass';
 import { colors, SCREEN_GUTTER, spacing } from '@/constants/theme';
-import { router, Stack } from 'expo-router';
-import type { ReactNode } from 'react';
+import { router, Stack, useFocusEffect } from 'expo-router';
+import { useCallback, type ReactNode } from 'react';
 import { KeyboardAvoidingArea } from '@/components/layout/KeyboardAvoidingArea';
-import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { BackHandler, Platform, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 /** 作成の手順の数（写真 → 名前・ひとこと → リンク → 確認） */
@@ -42,6 +42,15 @@ export function CardFormHeader({ step, busy, floating = false, style }: {
   );
 }
 
+/** 写真の準備・送信中は、Android の戻るも止める（スワイプで戻るは Stack.Screen の gestureEnabled で止める） */
+export function useBlockBack(busy?: boolean) {
+  useFocusEffect(useCallback(() => {
+    if (!busy || Platform.OS !== 'android') return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => subscription.remove();
+  }, [busy]));
+}
+
 /**
  * 作成・編集の画面の枠。上の行、見出し 28/700（左に写真の小さな見本を置ける）、中身、下に主ボタン。
  * 主ボタンは中身が短くても画面の下に付く。キーボードが出たときは中身ごと上に逃げる。
@@ -56,6 +65,8 @@ export function CardFormScreen({ title, step, thumbnail, children, footer, busy 
   /** 保存中は戻る・スワイプで戻るを止める */
   busy?: boolean;
 }) {
+  useBlockBack(busy);
+
   return (
     <GlassBackground variant="create">
       <Stack.Screen options={{ headerShown: false, gestureEnabled: !busy }} />

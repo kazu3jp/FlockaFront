@@ -1,11 +1,13 @@
-import { CardFormHeader } from '@/components/card/CardFormScreen';
+import { CardFormHeader, useBlockBack } from '@/components/card/CardFormScreen';
 import { AppText, Chip, GlassBackground, MeishiCard, PrimaryButton, Sheet } from '@/components/glass';
 import { SCREEN_GUTTER, spacing } from '@/constants/theme';
 import { apiClient, type CardLink } from '@/utils/api';
-import { getErrorMessage } from '@/utils/errors';
+import { useCardDraft } from '@/components/card/useCardDraft';
+import { randomUUID } from 'expo-crypto';
+import * as Haptics from 'expo-haptics';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Alert, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 function readLinks(value?: string): CardLink[] {
@@ -26,21 +28,51 @@ export default function CardReview() {
     bio?: string;
     links?: string;
   }>();
-  const [creating, setCreating] = useState(false);
+  const { ready, clear } = useCardDraft();
+  const submitting = useRef(false);
+  // 再試行では、送れた写真を送り直さず、同じ冪等キーで名刺を作る（二重に作らない）
+  const uploaded = useRef<string | null>(null);
+  const attemptKey = useRef<string | null>(null);
+  const [phase, setPhase] = useState<'upload' | 'save' | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  const creating = phase !== null;
   const links = readLinks(linkParam);
+  useBlockBack(creating);
 
   const createCard = async () => {
-    if (creating || !imageUri || !name?.trim()) return;
-    setCreating(true);
+    if (submitting.current || !ready || !imageUri || !name?.trim()) return;
+    submitting.current = true;
+    setError('');
+    setUploadProgress(null);
+    setPhase(uploaded.current ? 'save' : 'upload');
     try {
-      const { imageKey } = await apiClient.uploadImage(imageUri);
-      await apiClient.createCard({ card_name: name.trim(), bio: bio?.trim() || '', image_key: imageKey, links });
-      router.dismissTo('/(tabs)/my-page');
-    } catch (error) {
-      Alert.alert('エラー', getErrorMessage(error, '名刺の作成に失敗しました。もう一度お試しください。'));
-      setCreating(false);
+      attemptKey.current ??= randomUUID();
+      uploaded.current ??= (await apiClient.uploadImage(imageUri, setUploadProgress)).imageKey;
+      setPhase('save');
+      const card = await apiClient.createCard(
+        { card_name: name.trim(), bio: bio?.trim() || '', image_key: uploaded.current, links },
+        attemptKey.current,
+      );
+      try {
+        await clear();
+      } catch {
+        Alert.alert('名刺は作成されましたが、端末の下書きを消去できませんでした。');
+      }
+      if (Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      // 作った名刺を選んだ状態で、交換の「見せる」を開く
+      router.dismissTo({ pathname: '/(tabs)/home', params: { createdCardId: card.id } });
+    } catch {
+      setError(uploaded.current ? '名刺を保存できませんでした。通信を確認して再試行してください。'
+        : '写真を送信できませんでした。通信を確認して再試行してください。');
+      setPhase(null);
+      submitting.current = false;
     }
   };
+
+  const progressText = phase === 'upload'
+    ? `1/2 写真を送信中…${uploadProgress === null ? '' : ` ${uploadProgress}%`}`
+    : phase === 'save' ? '2/2 名刺を保存中…' : error;
 
   return (
     <GlassBackground variant="create">
@@ -63,7 +95,14 @@ export default function CardReview() {
             </View>
           )}
         </ScrollView>
-        <PrimaryButton style={styles.cta} label="作成する" loading={creating} disabled={!imageUri || !name?.trim()} onPress={createCard} />
+        <View style={styles.cta}>
+          {!!progressText && (
+            <AppText variant="caption" tone={error && !phase ? 'danger' : 'muted'} accessibilityLiveRegion="polite" style={styles.progress}>
+              {progressText}
+            </AppText>
+          )}
+          <PrimaryButton label={error ? '再試行' : '作成する'} loading={creating} disabled={!ready || !imageUri || !name?.trim()} onPress={createCard} />
+        </View>
       </Sheet>
     </GlassBackground>
   );
@@ -76,6 +115,7 @@ const styles = StyleSheet.create({
   info: { flexGrow: 0 },
   infoContent: { gap: spacing.md },
   heading: { gap: 6 },
-  cta: { marginTop: 'auto' },
+  cta: { marginTop: 'auto', gap: spacing.xs },
+  progress: { textAlign: 'center' },
   links: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
 });

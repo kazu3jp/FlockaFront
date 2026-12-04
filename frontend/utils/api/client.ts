@@ -4,6 +4,13 @@ import type { ApiResponse } from './types';
 export const DEFAULT_API_BASE_URL =
   process.env.EXPO_PUBLIC_API_URL || (__DEV__ ? 'http://127.0.0.1:8787' : '');
 
+export class HttpError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+    this.name = 'HttpError';
+  }
+}
+
 /** success かつ data がある場合に data を返し、それ以外は例外を投げる */
 export function unwrap<T>(response: ApiResponse<T>, fallbackMessage: string): T {
   if (response.success && response.data) {
@@ -59,12 +66,15 @@ export class HttpClient {
     try {
       data = await response.json();
     } catch (parseError) {
+      if (!response.ok) {
+        throw new HttpError(response.status, `HTTP ${response.status}: API request failed`);
+      }
       console.error('Failed to parse response as JSON:', parseError);
       throw new Error('Invalid response format');
     }
 
     if (!response.ok) {
-      throw new Error(data.error || `HTTP ${response.status}: API request failed`);
+      throw new HttpError(response.status, data?.error || `HTTP ${response.status}: API request failed`);
     }
 
     return data;

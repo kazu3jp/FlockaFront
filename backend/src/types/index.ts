@@ -94,6 +94,7 @@ export interface MutualExchangeRequest {
 
 // QRコード交換関連
 export interface QRExchangeRequest {
+  request_id?: string;
   qrData: string;
   myCardId: string;
   memo?: string;

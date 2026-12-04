@@ -1,90 +1,51 @@
-import { AppText, GlassTextField, PrimaryButton, TextButton } from '@/components/glass';
+import { AuthError, AuthField, authError, useAuthSubmission } from '@/components/auth/AuthForm';
+import { AppText, PrimaryButton, TextButton } from '@/components/glass';
 import { AuthCardLayout, AuthFields } from '@/components/layout/AuthCardLayout';
 import { spacing } from '@/constants/theme';
-import { Alert, StyleSheet } from 'react-native';
-import { handleCommonNetworkError, showInputError, showUnexpectedErrorAlert } from '@/utils/alert';
 import { apiClient } from '@/utils/api';
-import { errorMessageIncludes } from '@/utils/errors';
-import { getCredentialsInputError } from '@/utils/validation';
+import { isPasswordLongEnough, isValidEmail } from '@/utils/validation';
+import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useState } from "react";
+import { useRef, useState } from 'react';
+import { StyleSheet, type TextInput } from 'react-native';
 
 export default function SignUp() {
-  const [email, setEmail] = useState<string>("");
-  const [password, setPassword] = useState<string>("");
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<{ field: 'email' | 'password' | 'form'; message: string }>();
+  const passwordRef = useRef<TextInput>(null);
+  const { loading, submit } = useAuthSubmission();
 
-  /** 登録失敗時のアラート（上から順に判定する） */
-  const showSignUpError = (error: unknown) => {
-    if (!(error instanceof Error)) {
-      showUnexpectedErrorAlert();
+  const handleSubmit = () => submit(async () => {
+    const address = email.trim();
+    setError(undefined);
+    if (!isValidEmail(address)) {
+      setError({ field: 'email', message: '有効なメールアドレスを入力してください。' });
+      return;
+    }
+    if (!isPasswordLongEnough(password)) {
+      setError({ field: 'password', message: 'パスワードは8文字以上で入力してください。' });
       return;
     }
 
-    if (errorMessageIncludes(error, 'Email already exists', 'already registered')) {
-      Alert.alert(
-        "登録エラー",
-        "このメールアドレスは既に登録されています。\n\n• 別のメールアドレスで登録してください\n• 既にアカウントをお持ちの場合はログイン画面をご利用ください",
-        [
-          { text: "ログイン画面へ", onPress: () => router.navigate('/sign-in') },
-          { text: "再入力", style: "cancel" }
-        ]
-      );
-      return;
-    }
-
-    if (errorMessageIncludes(error, 'Invalid email format')) {
-      showInputError("正しいメールアドレスの形式で入力してください。");
-      return;
-    }
-
-    if (errorMessageIncludes(error, 'Password must be at least')) {
-      showInputError("パスワードは8文字以上で入力してください。");
-      return;
-    }
-
-    if (errorMessageIncludes(error, 'Name is required')) {
-      showInputError("名前を入力してください。");
-      return;
-    }
-
-    // 接続エラー・タイムアウト・サーバーエラー(500)
-    if (handleCommonNetworkError(error, () => handleSignUp())) return;
-
-    // その他のエラー
-    Alert.alert(
-      "登録エラー",
-      "アカウントの登録に失敗しました。しばらく時間をおいてから再度お試しください。",
-      [{ text: "OK", style: "default" }]
-    );
-  };
-
-  const handleSignUp = async () => {
-    const inputError = getCredentialsInputError(email, password, {
-      bothEmptyMessage: "すべての項目を入力してください。",
-      checkPasswordLength: true,
-    });
-    if (inputError) {
-      showInputError(inputError);
-      return;
-    }
-
-    setIsLoading(true);
     try {
-      await apiClient.register(email.trim(), null, password);
-
-      // 登録成功時はメール認証画面へ
-      router.replace({
-        pathname: '/sign-up-auth',
-        params: { email: email.trim() }
-      });
-    } catch (error) {
-      console.error('Registration error:', error);
-      showSignUpError(error);
-    } finally {
-      setIsLoading(false);
+      await apiClient.register(address, null, password);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      // 送った時刻を渡し、メール確認画面で再送の待ち時間（60 秒）を数える
+      router.replace({ pathname: '/sign-up-auth', params: { email: address, sentAt: String(Date.now()) } });
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message.toLowerCase() : '';
+      if (/already exists|already registered|already in use|user_already_exists/.test(message)) {
+        setError({ field: 'email', message: 'このメールアドレスは登録済みなのでログインしてください。' });
+      } else if (/invalid email/.test(message)) {
+        setError({ field: 'email', message: '有効なメールアドレスを入力してください。' });
+      } else if (/password too long/.test(message)) {
+        setError({ field: 'password', message: 'パスワードは128文字以内で入力してください。' });
+      } else {
+        setError({ field: 'form', message: authError(cause, '登録できませんでした。時間をおいて再試行してください。') });
+      }
     }
-  };
+  });
 
   return (
     <AuthCardLayout
@@ -96,32 +57,55 @@ export default function SignUp() {
           <AppText variant="caption" tone="muted" style={styles.terms}>
             利用規約とプライバシーポリシーに同意して登録
           </AppText>
-          <PrimaryButton label="登録する" onPress={handleSignUp} loading={isLoading} />
-          <TextButton label="ログインはこちら" onPress={() => router.navigate('/sign-in')} />
+          <PrimaryButton label="登録する" onPress={handleSubmit} loading={loading} />
+          <TextButton
+            label="ログインはこちら"
+            disabled={loading}
+            onPress={() => router.navigate({ pathname: '/sign-in', params: email.trim() ? { email: email.trim() } : {} })}
+          />
         </>
       }
     >
       <AuthFields>
-        <GlassTextField
+        <AuthField
           label="メールアドレス"
           placeholder="name@example.com"
           keyboardType="email-address"
           autoCapitalize="none"
           autoCorrect={false}
           autoComplete="email"
+          textContentType="emailAddress"
           value={email}
-          onChangeText={setEmail}
+          onChangeText={(value) => {
+            setEmail(value);
+            setError(undefined);
+          }}
+          editable={!loading}
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => passwordRef.current?.focus()}
+          error={error?.field === 'email' ? error.message : undefined}
         />
-        <GlassTextField
+        <AuthField
           label="パスワード"
           placeholder="8文字以上"
           password
           autoCapitalize="none"
           autoCorrect={false}
           autoComplete="new-password"
+          textContentType="newPassword"
+          inputRef={passwordRef}
           value={password}
-          onChangeText={setPassword}
+          onChangeText={(value) => {
+            setPassword(value);
+            setError(undefined);
+          }}
+          editable={!loading}
+          returnKeyType="go"
+          onSubmitEditing={handleSubmit}
+          error={error?.field === 'password' ? error.message : undefined}
         />
+        {error?.field === 'form' && <AuthError message={error.message} />}
       </AuthFields>
     </AuthCardLayout>
   );

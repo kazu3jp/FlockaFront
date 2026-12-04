@@ -2,14 +2,17 @@ import { PrimaryButton } from '@/components/glass';
 import { FormField, PhotoThumb } from '@/components/card/CardFormParts';
 import { CardFormScreen } from '@/components/card/CardFormScreen';
 import { pushInputLinks, useInputBasicInfoParams } from '@/components/card/cardUploadFlow';
-import { useState } from 'react';
+import { useCardDraft } from '@/components/card/useCardDraft';
+import { useRef } from 'react';
+import type { TextInput } from 'react-native';
 
 const BIO_MAX = 80;
 
 export default function InputBasicInfo() {
   const { imageUri } = useInputBasicInfoParams();
-  const [name, setName] = useState('');
-  const [bio, setBio] = useState('');
+  // 入力は下書きに残す（アプリを閉じても続きから）
+  const { draft: { name, bio }, ready, update } = useCardDraft();
+  const bioInput = useRef<TextInput>(null);
   const hasName = Boolean(name.trim());
 
   return (
@@ -20,22 +23,27 @@ export default function InputBasicInfo() {
       footer={
         <PrimaryButton
           label="次へ"
-          disabled={!hasName || !imageUri}
+          disabled={!ready || !hasName || !imageUri}
           onPress={() => pushInputLinks({ imageUri, name, bio })}
         />
       }>
       <FormField
         label="名前"
         value={name}
-        onChangeText={setName}
+        editable={ready}
+        onChangeText={(value) => void update({ name: value })}
         maxLength={50}
         returnKeyType="next"
-        hint={hasName ? undefined : '名前を入れると次へ進めます'}
+        submitBehavior="submit"
+        onSubmitEditing={() => bioInput.current?.focus()}
+        hint={!ready || hasName ? undefined : '名前を入れると次へ進めます'}
       />
       <FormField
         label="ひとこと"
         value={bio}
-        onChangeText={setBio}
+        {...{ ref: bioInput }}
+        editable={ready}
+        onChangeText={(value) => void update({ bio: value })}
         multiline
         maxLength={BIO_MAX}
         placeholder="写真と散歩が好き"

@@ -1,6 +1,6 @@
 import { useIsFocused } from '@react-navigation/native';
-import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppText, GlassBackground, Icon, MeishiCard, PrimaryButton, SegmentedSwitch } from '@/components/glass';
@@ -8,11 +8,15 @@ import { ExchangeScanner, ScannerFrame } from '@/components/exchange/ExchangeSca
 import { CardQRCode } from '@/components/home/CardQRCode';
 import { CardStatusRow } from '@/components/home/CardStatusRow';
 import { homeCardWidth } from '@/components/home/cardSize';
-import { CAROUSEL_PAD_BOTTOM, MyCardCarousel } from '@/components/home/MyCardCarousel';
+import { CAROUSEL_PAD_BOTTOM, MyCardCarousel, type CarouselCard } from '@/components/home/MyCardCarousel';
 import QRExchangeLogPreview from '@/components/QRExchangeLogPreview';
 import { SCREEN_GUTTER, spacing, TAB_BAR_SPACE } from '@/constants/theme';
 import { REFRESH_CONTROL_COLORS } from '@/constants/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCardQRCode } from '@/hooks/useCardQRCode';
+import { useExchangeCardPreference } from '@/hooks/useExchangeCardPreference';
+import { useExchangeDisplay } from '@/hooks/useExchangeDisplay';
+import { useExchangeForeground } from '@/hooks/useExchangeForeground';
 import { useMyCards } from '@/hooks/useMyCards';
 import { useQRExchangeNotifications } from '@/hooks/useQRExchangeNotifications';
 import { apiClient } from '@/utils/api';
@@ -27,28 +31,67 @@ const ROW_GAP = spacing.sm;
 const QR_GAP = spacing.md;
 
 export default function Home() {
-  const { cards, selectedId, isLoading, refreshing, onRefresh } = useMyCards();
-  const [preferredCardId, setPreferredCardId] = useState<string | null>(null);
-  const selectedCard = cards.find(({ id }) => id === preferredCardId)
-    ?? cards.find(({ id }) => id === selectedId);
-  const selectedIndex = selectedCard ? cards.indexOf(selectedCard) : 0;
+  // 作成直後の名刺（作成の確認画面から渡る）。その名刺を選び、「見せる」を開く
+  const { createdCardId } = useLocalSearchParams<{ createdCardId?: string }>();
+  const handledCardId = useRef<string | null>(null);
+  const pendingCardId = createdCardId !== handledCardId.current ? createdCardId : undefined;
+  const { cards, selectedId, loadedCards, isLoading, refreshing, onRefresh } = useMyCards(createdCardId);
+  const { user } = useAuth();
+  // 前回交換に使った名刺（アカウントごとに端末に残す）
+  const { preferredCardId, ready, select } = useExchangeCardPreference(user?.id);
+  const createdCard = pendingCardId ? cards.find(({ id }) => id === pendingCardId) : undefined;
+  const selectedCard = ready
+    ? createdCard ?? cards.find(({ id }) => id === preferredCardId) ?? cards.find(({ id }) => id === selectedId)
+    : undefined;
+  // 名刺一覧がまだ無い（オフラインの起動など）ときは、前回の名刺で端末に残した QR を出す
+  const activeCardId = selectedCard?.id ?? (!loadedCards ? preferredCardId : null);
   const selectedImage = selectedCard ? apiClient.resolveCardImageUrl(selectedCard.image_url, selectedCard.image_key) : undefined;
-  const { qrValue, isGeneratingQR } = useCardQRCode(selectedCard?.id ?? null);
-  const { newExchangeLog, showPreview, closePreview } = useQRExchangeNotifications();
+
+  const [centeredCardId, setCenteredCardId] = useState<string | undefined>();
   const [width, setWidth] = useState(0);
   const [height, setHeight] = useState(0);
   const { width: screenWidth } = useWindowDimensions();
   const focused = useIsFocused();
+  const foreground = useExchangeForeground();
   const pager = useRef<ScrollView>(null);
   const pageIndex = useRef(0);
   const [pagePosition, setPagePosition] = useState(0);
   const page = pagePosition >= 0.5 ? 'scan' : 'show';
   const openPage = (key: string) => pager.current?.scrollTo({ x: key === 'scan' ? width : 0, animated: true });
   const changeCard = () => openPage('show');
-  const cameraVisible = focused && !showPreview && Math.abs(1 - pagePosition) < 0.002;
-  const noCards = !isLoading && cards.length === 0;
+
+  // QR は「見せる」を正面で開いている間だけ用意する（裏に回ったら更新も通知の確認も止める）
+  const showQR = foreground && focused && pagePosition < 0.002;
+  const { qrValue, cachedCardName, isGeneratingQR, retry } = useCardQRCode(user?.id, activeCardId, showQR, !!selectedCard);
+  const cachedCards = useMemo<CarouselCard[] | undefined>(() => !loadedCards && activeCardId && cachedCardName
+    ? [{ id: activeCardId, card_name: cachedCardName, image_key: '' }]
+    : undefined, [activeCardId, cachedCardName, loadedCards]);
+  const shownCards: CarouselCard[] = cachedCards ?? cards;
+  const shownName = selectedCard?.card_name ?? cachedCardName ?? '';
+  // なぞっている途中や別の名刺が中央にある間は、QR を出さない（名刺と QR を必ず一致させる）
+  const centeredOnActiveCard = !!activeCardId && centeredCardId === activeCardId;
+  const displayQR = showQR && centeredOnActiveCard && !!qrValue;
+  const { newExchangeLog, showPreview, closePreview } = useQRExchangeNotifications(displayQR);
+  // QR を出している間は画面を明るくし、消灯させない
+  useExchangeDisplay(displayQR && !showPreview);
+  const cameraVisible = foreground && focused && !showPreview && Math.abs(1 - pagePosition) < 0.002;
+  const noCards = loadedCards && !isLoading && cards.length === 0;
   // 名刺の形とボタンの幅を揃える
   const emptyWidth = homeCardWidth(screenWidth);
+  const shownIndex = Math.max(0, shownCards.findIndex(({ id }) => id === activeCardId));
+
+  useEffect(() => {
+    if (ready && selectedCard && selectedCard.id !== preferredCardId) select(selectedCard.id);
+  }, [preferredCardId, ready, select, selectedCard]);
+
+  useEffect(() => {
+    if (!createdCard || !ready || !focused || !width) return;
+    handledCardId.current = createdCard.id;
+    pageIndex.current = 0;
+    pager.current?.scrollTo({ x: 0, animated: false });
+    setPagePosition(0);
+    router.setParams({ createdCardId: undefined });
+  }, [createdCard, focused, ready, width]);
 
   useEffect(() => {
     pager.current?.scrollTo({ x: width * pageIndex.current, animated: false });
@@ -97,14 +140,24 @@ export default function Home() {
               </View>
             ) : (
               <>
-                <MyCardCarousel cards={cards} selectedId={selectedCard?.id ?? null} onSelect={setPreferredCardId} isLoading={isLoading} />
-                {selectedCard && (
+                <MyCardCarousel
+                  cards={shownCards}
+                  selectedId={activeCardId}
+                  onSelect={select}
+                  onCentered={setCenteredCardId}
+                  isLoading={!ready || (isLoading && !cards.length && !cachedCards)}
+                />
+                {!!activeCardId && (!!selectedCard || !!qrValue) && (
                   <>
                     <View style={styles.statusRow}>
-                      <CardStatusRow cardName={selectedCard.card_name} imageUri={selectedImage} count={cards.length} index={selectedIndex} />
+                      <CardStatusRow cardName={shownName} imageUri={selectedImage} count={shownCards.length} index={shownIndex} />
                     </View>
                     <View style={styles.qr}>
-                      <CardQRCode value={qrValue} isGenerating={isGeneratingQR} />
+                      <CardQRCode
+                        value={centeredOnActiveCard ? qrValue : ''}
+                        isGenerating={!centeredOnActiveCard || isGeneratingQR}
+                        onRetry={retry}
+                      />
                     </View>
                   </>
                 )}

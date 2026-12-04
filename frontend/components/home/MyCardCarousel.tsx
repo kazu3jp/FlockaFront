@@ -2,14 +2,19 @@ import { GlassSurface, MeishiCard } from '@/components/glass';
 import { radii } from '@/constants/theme';
 import { apiClient, type Card } from '@/utils/api';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useRef } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, View, useWindowDimensions, type FlatList } from 'react-native';
 import { HOME_CARD_SPACING, homeCardWidth } from './cardSize';
 
+/** 一覧の名刺。読み込み前は端末に残した名刺名だけの仮の 1 枚（画像なし）を出す */
+export type CarouselCard = Pick<Card, 'id' | 'card_name' | 'image_key'> & Partial<Pick<Card, 'image_url'>>;
+
 type MyCardCarouselProps = {
-  cards: Card[];
+  cards: CarouselCard[];
   selectedId: string | null;
   onSelect: (cardId: string) => void;
+  /** 中央にぴったり止まっている名刺。なぞっている途中は undefined（QR を名刺と一致させるため） */
+  onCentered?: (cardId: string | undefined) => void;
   isLoading: boolean;
 };
 
@@ -23,25 +28,37 @@ const goToEdit = (cardId: string) => router.push(`/edit-card?id=${cardId}`);
  * 自分の名刺の横並び。今の名刺を中央に大きく置き、左右の名刺は画面の端に少しだけ覗かせる（薄いすりガラス）。
  * 左右になぞると名刺が変わる。長押しで編集。
  */
-export function MyCardCarousel({ cards, selectedId, onSelect, isLoading }: MyCardCarouselProps) {
+export const MyCardCarousel = memo(function MyCardCarousel({ cards, selectedId, onSelect, onCentered, isLoading }: MyCardCarouselProps) {
   const { width } = useWindowDimensions();
   const cardWidth = homeCardWidth(width);
   const itemWidth = cardWidth + HOME_CARD_SPACING;
   const sideMargin = Math.max(0, (width - cardWidth) / 2);
-  const list = useRef<FlatList<Card>>(null);
+  const list = useRef<FlatList<CarouselCard>>(null);
   const scrollX = useRef(new Animated.Value(0)).current;
   const settledIndex = useRef(-1);
+  const centered = useRef<string | undefined | null>(null);
   const selectedIndex = Math.max(0, cards.findIndex(({ id }) => id === selectedId));
 
-  // 名刺の並びが変わったら（作成・削除の後）、選択中の名刺へ戻す
+  /** 中央の名刺が変わったときだけ知らせる */
+  const reportCenter = useCallback((x: number) => {
+    const index = Math.round(x / itemWidth);
+    const id = Math.abs(x - index * itemWidth) < 2 ? cards[index]?.id : undefined;
+    if (id === centered.current) return;
+    centered.current = id;
+    onCentered?.(id);
+  }, [cards, itemWidth, onCentered]);
+
+  // 並びが変わったとき（作成・削除の後）と、外から選択が変わったとき（作成直後の名刺・前回の名刺）に、選択中の名刺へ合わせる
   const cardKey = useMemo(() => cards.map(({ id }) => id).join(','), [cards]);
   useEffect(() => {
-    if (!cards.length) return;
+    if (!cards.length || isLoading) return;
     settledIndex.current = selectedIndex;
     list.current?.scrollToOffset({ offset: selectedIndex * itemWidth, animated: false });
-    // 選択の変化ではなく、並びと幅の変化だけで合わせ直す
+    centered.current = null;
+    reportCenter(selectedIndex * itemWidth);
+    // reportCenter は cards が変わると作り直されるので、cardKey で十分
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cardKey, itemWidth]);
+  }, [cardKey, itemWidth, selectedIndex, isLoading]);
 
   if (isLoading) {
     return (
@@ -51,10 +68,11 @@ export function MyCardCarousel({ cards, selectedId, onSelect, isLoading }: MyCar
     );
   }
 
-  const settle = (offset: number) => {
-    const index = Math.round(offset / itemWidth);
+  const settle = (x: number) => {
+    reportCenter(x);
+    const index = Math.round(x / itemWidth);
     // 止まった位置（名刺のちょうど中央）でだけ選択を変える。Web では慣性の終わりが来ないため onScroll で見る
-    if (Math.abs(offset - index * itemWidth) > 1 || index === settledIndex.current) return;
+    if (Math.abs(x - index * itemWidth) > 1 || index === settledIndex.current) return;
     const card = cards[index];
     if (!card) return;
     settledIndex.current = index;
@@ -114,7 +132,7 @@ export function MyCardCarousel({ cards, selectedId, onSelect, isLoading }: MyCar
       }}
     />
   );
-}
+});
 
 function Separator() {
   return <View style={{ width: HOME_CARD_SPACING }} />;

@@ -1,43 +1,38 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
-import { apiClient, type CollectionItem } from '@/utils/api';
-import { getErrorMessage } from '@/utils/errors';
+import { useCallback, useState, useSyncExternalStore } from 'react';
 
-/** 受け取った名刺を取得し、詳細画面から戻ったときも再取得する */
+import { emptyAlbum, getAlbumStore } from '@/components/collection/albumStore';
+import { useAuth } from '@/contexts/AuthContext';
+
+export function useAlbumStore() {
+  const { user } = useAuth();
+  const store = user ? getAlbumStore(user.id) : emptyAlbum;
+  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  return { store, ...snapshot };
+}
+
 export function useCollection() {
-  const [collection, setCollection] = useState<CollectionItem[]>([]);
+  const { store, collection, filterId } = useAlbumStore();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const latestRequest = useRef(0);
 
   const fetchCollection = useCallback(async (isRefresh = false) => {
-    const request = ++latestRequest.current;
-    setLoading(!isRefresh);
-    setRefreshing(isRefresh);
+    if (isRefresh) setRefreshing(true);
     setError(null);
     try {
-      const data = await apiClient.getCollection();
-      if (request === latestRequest.current) setCollection(data);
-    } catch (err) {
-      if (request === latestRequest.current) {
-        console.error('コレクションの取得に失敗しました:', err);
-        setError(getErrorMessage(err, 'コレクションの取得に失敗しました'));
-      }
+      await store.refresh();
+    } catch {
+      setError('アルバムを更新できませんでした。通信を確認して再試行してください。');
     } finally {
-      if (request === latestRequest.current) {
-        setLoading(false);
-        setRefreshing(false);
-      }
+      setLoading(false);
+      setRefreshing(false);
     }
-  }, []);
+  }, [store]);
 
   const onRefresh = useCallback(() => fetchCollection(true), [fetchCollection]);
   const retry = useCallback(() => fetchCollection(), [fetchCollection]);
+  useFocusEffect(useCallback(() => { void retry(); }, [retry]));
 
-  useFocusEffect(useCallback(() => {
-    fetchCollection();
-  }, [fetchCollection]));
-
-  return { collection, loading, refreshing, error, onRefresh, retry };
+  return { collection, filterId, select: store.select, loading: loading && collection.length === 0, refreshing, error, onRefresh, retry };
 }

@@ -32,6 +32,8 @@ export type MeishiCardProps = {
   children?: ReactNode;
   /** 一覧で先に読み込む画像は 'high' */
   priority?: ImageProps['priority'];
+  /** 画像が出るときのフェード（ms）。動きを減らす設定では 0 を渡す */
+  transition?: number;
 };
 
 /**
@@ -48,6 +50,7 @@ export const MeishiCard = memo(function MeishiCard({
   style,
   children,
   priority,
+  transition = 180,
 }: MeishiCardProps) {
   const spec = sizes[size];
   const imageSource = source ?? (uri ? { uri } : null);
@@ -84,7 +87,7 @@ export const MeishiCard = memo(function MeishiCard({
             contentFit="cover"
             cachePolicy="memory-disk"
             recyclingKey={sourceKey ?? undefined}
-            transition={180}
+            transition={transition}
             priority={priority}
             onLoad={() => setLoadedKey(sourceKey)}
             onError={() => setFailedKey(sourceKey)}

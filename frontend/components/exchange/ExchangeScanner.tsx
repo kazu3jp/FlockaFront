@@ -1,4 +1,6 @@
 import { AppText, GlassIconButton, GlassSurface, SecondaryButton } from '@/components/glass';
+import { useAuth } from '@/contexts/AuthContext';
+import * as Haptics from 'expo-haptics';
 import { colors, radii, shadows, spacing } from '@/constants/theme';
 import { CameraView, scanFromURLAsync, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
@@ -6,6 +8,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, AppState, Linking, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { hasExpired, parseExchangeQR, wasExchanged } from './exchangeQR';
 import { ExchangeWithChip } from './ExchangeWithChip';
 
 type Props = {
@@ -62,6 +65,12 @@ export function ExchangeScanner({ cardId, cardName, cardImageUri, onSelectCard, 
   const [torch, setTorch] = useState(false);
   const [foreground, setForeground] = useState(!AppState.currentState || AppState.currentState === 'active');
   const scanned = useRef(false);
+  // 使えない QR を読んだときの案内（枠の上のチップに 2.5 秒出す）
+  const [hint, setHint] = useState('');
+  const hintTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const { user } = useAuth();
+
+  useEffect(() => () => clearTimeout(hintTimer.current), []);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
@@ -76,8 +85,20 @@ export function ExchangeScanner({ cardId, cardName, cardImageUri, onSelectCard, 
   }, [getPermission]);
 
   const scan = (data: string) => {
-    if (!cardId || scanned.current) return;
+    if (!cardId || !user || !foreground || scanned.current) return;
+    const qr = parseExchangeQR(data);
+    const message = !qr ? 'Flockaの交換用QRを読み取ってください'
+      : hasExpired(qr) ? '期限切れです。新しいQRを見せてもらってください'
+        : qr.userId === user.id ? '相手の交換用QRを読み取ってください'
+          : wasExchanged(user.id, qr) ? 'このQRでの交換は完了しています' : '';
+    if (message) {
+      setHint(message);
+      clearTimeout(hintTimer.current);
+      hintTimer.current = setTimeout(() => setHint(''), 2500);
+      return;
+    }
     scanned.current = true;
+    void Haptics.selectionAsync().catch(() => {});
     router.push({ pathname: '/card-preview', params: { qrData: data, selectedCardId: cardId, selectedCardName: cardName ?? '' } });
   };
 
@@ -105,8 +126,8 @@ export function ExchangeScanner({ cardId, cardName, cardImageUri, onSelectCard, 
                 tone="onDark"
                 label={permission.canAskAgain ? 'カメラを許可する' : '設定を開く'}
                 onPress={() => {
-                  if (permission.canAskAgain) void requestPermission();
-                  else void Linking.openSettings();
+                  const action = permission.canAskAgain ? requestPermission() : Linking.openSettings();
+                  void action.catch(() => Alert.alert('カメラの設定を確認してください', '端末の設定からFlockaのカメラを許可してください。'));
                 }}
               />
             </View>
@@ -131,7 +152,7 @@ export function ExchangeScanner({ cardId, cardName, cardImageUri, onSelectCard, 
       </Guide>
       <View pointerEvents="none" style={styles.hint}>
         <GlassSurface radius={radii.pill} tone="dark" intensity={16} style={styles.hintChip}>
-          <AppText variant="captionBold" tone="inverse">QRを枠に合わせる</AppText>
+          <AppText variant="captionBold" tone="inverse" accessibilityLiveRegion="polite">{hint || 'QRを枠に合わせる'}</AppText>
         </GlassSurface>
       </View>
       <View style={styles.controls}>

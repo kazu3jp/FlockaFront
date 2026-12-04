@@ -4,13 +4,37 @@ import { colors, radii, SCREEN_GUTTER, spacing, TAB_BAR_SPACE } from '@/constant
 import { useAuth } from '@/contexts/AuthContext';
 import { useMyCards } from '@/hooks/useMyCards';
 import { confirmAlert } from '@/utils/alert';
-import { apiClient } from '@/utils/api';
+import { apiClient, type Card } from '@/utils/api';
 import { router } from 'expo-router';
-import { ActivityIndicator, Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { memo } from 'react';
+import { ActivityIndicator, Alert, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { Pressable } from '@/components/glass/Pressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const createCard = () => router.push('/create-card');
+
+/** 名刺 1 枚の行（一覧は FlatList で、見えている分だけ描く） */
+const CardRow = memo(function CardRow({ card, index }: { card: Card; index: number }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${card.card_name}を編集`}
+      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+      onPress={() => router.push({ pathname: '/edit-card', params: { id: card.id } })}>
+      <MeishiCard
+        uri={apiClient.resolveCardImageUrl(card.image_url, card.image_key)}
+        width="fill"
+        accessibilityLabel={card.card_name}
+        priority={index < 2 ? 'high' : 'normal'}
+      />
+      <AppText variant="captionBold" numberOfLines={1} style={styles.cardName}>{card.card_name}</AppText>
+    </Pressable>
+  );
+});
+
+const renderCard = ({ item, index }: { item: Card; index: number }) => <CardRow card={item} index={index} />;
+const cardKey = (card: Card) => card.id;
+const CardSeparator = () => <View style={styles.separator} />;
 
 export default function MyPage() {
   const { logout, user } = useAuth();
@@ -36,46 +60,36 @@ export default function MyPage() {
   return (
     <GlassBackground>
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
-        <ScrollView
+        <FlatList
+          data={cards}
+          renderItem={renderCard}
+          keyExtractor={cardKey}
+          ItemSeparatorComponent={CardSeparator}
+          initialNumToRender={3}
+          windowSize={5}
           contentContainerStyle={styles.content}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
-          {/* 見出し（モック Album.dc.html と同じ形: 大見出し＋枚数、右に丸ボタン） */}
-          <View style={styles.header}>
-            <View style={styles.heading}>
-              <AppText variant="display">マイページ</AppText>
-              {/* 読み込み中・0 枚は枚数を出さない（高さは保って見出しを動かさない） */}
-              <AppText variant="caption" tone="muted">{cards.length ? `自分の名刺 ${cards.length}枚` : ' '}</AppText>
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          ListHeaderComponent={
+            // 見出し（モック Album.dc.html と同じ形: 大見出し＋枚数、右に丸ボタン）
+            <View style={styles.header}>
+              <View style={styles.heading}>
+                <AppText variant="display">マイページ</AppText>
+                {/* 読み込み中・0 枚は枚数を出さない（高さは保って見出しを動かさない） */}
+                <AppText variant="caption" tone="muted">{cards.length ? `自分の名刺 ${cards.length}枚` : ' '}</AppText>
+              </View>
+              <GlassIconButton accessibilityLabel="名刺を作成" name="plus" onPress={createCard} />
             </View>
-            <GlassIconButton accessibilityLabel="名刺を作成" name="plus" onPress={createCard} />
-          </View>
-
-          <View style={styles.cards}>
-            {isLoading && !cards.length && <ActivityIndicator color={colors.text} style={styles.loading} />}
-            {!isLoading && !cards.length && <EmptyCard />}
-            {cards.map((card, index) => (
-              <Pressable
-                key={card.id}
-                accessibilityRole="button"
-                accessibilityLabel={`${card.card_name}を編集`}
-                style={({ pressed }) => [styles.card, pressed && styles.pressed]}
-                onPress={() => router.push({ pathname: '/edit-card', params: { id: card.id } })}>
-                <MeishiCard
-                  uri={apiClient.resolveCardImageUrl(card.image_url, card.image_key)}
-                  width="fill"
-                  accessibilityLabel={card.card_name}
-                  priority={index < 2 ? 'high' : 'normal'}
-                />
-                <AppText variant="captionBold" numberOfLines={1} style={styles.cardName}>{card.card_name}</AppText>
-              </Pressable>
-            ))}
-          </View>
-
-          {/* アカウントは下の方に小さく */}
-          <View style={styles.account}>
-            {!!user?.email && <AppText variant="caption" tone="muted" numberOfLines={1}>{user.email}</AppText>}
-            <TextButton label="ログアウト" tone="muted" icon="logout" onPress={handleLogout} />
-          </View>
-        </ScrollView>
+          }
+          ListEmptyComponent={isLoading ? <ActivityIndicator color={colors.text} style={styles.loading} /> : <EmptyCard />}
+          // アカウントは下の方に小さく
+          ListFooterComponent={
+            <View style={styles.account}>
+              {!!user?.email && <AppText variant="caption" tone="muted" numberOfLines={1}>{user.email}</AppText>}
+              <TextButton label="ログアウト" tone="muted" icon="logout" onPress={handleLogout} />
+            </View>
+          }
+          ListFooterComponentStyle={styles.footer}
+        />
       </SafeAreaView>
     </GlassBackground>
   );
@@ -104,9 +118,10 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
     paddingBottom: TAB_BAR_SPACE,
   },
-  header: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
+  header: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: spacing.md },
   heading: { gap: 2 },
-  cards: { marginTop: spacing.md, gap: spacing.md },
+  separator: { height: spacing.md },
+  footer: { marginTop: 'auto' },
   loading: { marginTop: spacing.xl },
   card: { gap: spacing.xs },
   cardName: { paddingHorizontal: spacing.xxs },
@@ -120,6 +135,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.xs,
   },
-  account: { marginTop: 'auto', paddingTop: spacing.xl, alignItems: 'center' },
+  account: { paddingTop: spacing.xl, alignItems: 'center' },
   pressed: { opacity: 0.7 },
 });

@@ -2,8 +2,8 @@ import { AppText, Chip, GlassTextField, Icon, SecondaryButton, type GlassTextFie
 import { colors, radii, spacing } from '@/constants/theme';
 import type { CardLink } from '@/utils/api';
 import { Image } from 'expo-image';
-import { useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { Alert, StyleSheet, View, type TextInput } from 'react-native';
 import { Pressable } from '@/components/glass/Pressable';
 
 import { hasUrlBody, MAX_CARD_LINKS, normalizeLinkInput, removeLinkAt, withUrlScheme } from './cardLinks';
@@ -43,32 +43,45 @@ export function FormField({ count, hint, multiline, style, ...props }: GlassText
   );
 }
 
-/** リンクの入力の状態（並べたリンクと、追加しかけのリンク名・URL） */
-export function useLinkEditor() {
-  const [links, setLinks] = useState<CardLink[]>([]);
-  const [title, setTitle] = useState('');
-  const [url, setUrl] = useState('');
-  const [open, setOpen] = useState(false);
+type LinkValues = { links: CardLink[]; title: string; url: string };
+
+/**
+ * リンクの入力の状態（並べたリンクと、追加しかけのリンク名・URL）。
+ * store を渡すと、値はそちら（作成の下書き）に置き、端末に残す。
+ */
+export function useLinkEditor(store?: { values: LinkValues; update: (patch: Partial<LinkValues>) => void }) {
+  const [local, setLocal] = useState<LinkValues>({ links: [], title: '', url: '' });
+  const values = store?.values ?? local;
+  const set = (patch: Partial<LinkValues>) => {
+    if (store) store.update(patch);
+    else setLocal((previous) => ({ ...previous, ...patch }));
+  };
+  const { links, title, url } = values;
+  const [opened, setOpen] = useState(false);
   const isFull = links.length >= MAX_CARD_LINKS;
   const hasDraft = Boolean(title.trim() || url.trim());
-  const canAdd = Boolean(title.trim() && url.trim());
+  // 下書きに追加しかけのリンクが残っていれば、入力欄を開いておく
+  const open = opened || hasDraft;
+  const validUrl = hasUrlBody(withUrlScheme(url.trim()));
+  const canAdd = Boolean(title.trim() && validUrl);
+  // 入力しながら、何が足りないかをその場で出す
+  const error = url.trim() && !validUrl ? '有効なURLを入力してください'
+    : hasDraft && !title.trim() ? 'リンク名を入力してください'
+      : hasDraft && !url.trim() ? 'URLを入力してください' : '';
 
   /** 入力中のリンクを読む。足りなければ知らせて null */
   const readDraft = (): CardLink | null => {
-    const finalUrl = withUrlScheme(url.trim());
-    if (!canAdd || !hasUrlBody(finalUrl)) {
-      Alert.alert('リンクを確認してください', 'リンク名と有効なURLを入力してください。');
+    if (!canAdd) {
+      Alert.alert('リンクを確認してください', error || 'リンク名と有効なURLを入力してください。');
       return null;
     }
-    return { title: title.trim(), url: finalUrl };
+    return { title: title.trim(), url: withUrlScheme(url.trim()) };
   };
 
   const add = () => {
     const link = readDraft();
     if (!link || isFull) return;
-    setLinks([...links, link]);
-    setTitle('');
-    setUrl('');
+    set({ links: [...links, link], title: '', url: '' });
     setOpen(false);
   };
 
@@ -76,11 +89,16 @@ export function useLinkEditor() {
   const edit = (index: number) => {
     const link = links[index];
     if (!link || hasDraft) return;
-    setLinks(removeLinkAt(links, index));
-    setTitle(link.title);
-    setUrl(link.url);
+    set({ links: removeLinkAt(links, index), title: link.title, url: link.url });
     setOpen(true);
   };
+
+  const setLinks = useCallback((next: CardLink[]) => {
+    if (store) store.update({ links: next });
+    else setLocal((previous) => ({ ...previous, links: next }));
+    // store は毎回作り直されるので、更新の関数だけを見る
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store?.update]);
 
   /**
    * 次へ進むときのリンク。追加しかけのリンクがあればそれも含める。
@@ -93,9 +111,13 @@ export function useLinkEditor() {
   };
 
   return {
-    links, setLinks, title, setTitle, url, setUrl, open, setOpen,
-    isFull, hasDraft, canAdd, add, edit, collect,
-    remove: (index: number) => setLinks(removeLinkAt(links, index)),
+    links, setLinks, title, url, open, setOpen,
+    setTitle: (value: string) => set({ title: value }),
+    setUrl: (value: string) => set({ url: value }),
+    // 欄を離れたら https:// を補う
+    completeUrl: () => { if (validUrl) set({ url: withUrlScheme(url.trim()) }); },
+    isFull, hasDraft, canAdd, error, add, edit, collect,
+    remove: (index: number) => set({ links: removeLinkAt(links, index) }),
   };
 }
 
@@ -111,7 +133,8 @@ export function LinkEditor({ editor, disabled = false, showLabel = true }: {
   /** 「リンク」のラベルと件数を出すか（見出しが「リンク」の画面では出さない） */
   showLabel?: boolean;
 }) {
-  const { links, title, setTitle, url, setUrl, open, setOpen, isFull, canAdd, add, edit, remove } = editor;
+  const { links, title, setTitle, url, setUrl, completeUrl, open, setOpen, isFull, canAdd, error, add, edit, remove } = editor;
+  const urlInput = useRef<TextInput>(null);
 
   return (
     <View style={styles.field}>
@@ -156,17 +179,24 @@ export function LinkEditor({ editor, disabled = false, showLabel = true }: {
             placeholder="Instagram"
             editable={!disabled}
             autoFocus
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => urlInput.current?.focus()}
           />
           <GlassTextField
             label="URL"
             value={url}
+            {...{ ref: urlInput }}
             onChangeText={(text) => setUrl(normalizeLinkInput(text))}
+            onBlur={completeUrl}
+            returnKeyType="done"
             placeholder="https://"
             keyboardType="url"
             autoCapitalize="none"
             autoCorrect={false}
             editable={!disabled}
           />
+          {!!error && <AppText variant="caption" tone="danger" accessibilityLiveRegion="polite">{error}</AppText>}
           <SecondaryButton label="このリンクを追加" icon="plus" disabled={!canAdd || disabled} onPress={add} />
         </View>
       )}

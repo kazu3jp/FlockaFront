@@ -53,10 +53,12 @@ export function createExchangesApi(http: HttpClient) {
       memo?: string,
       locationName?: string,
       latitude?: number,
-      longitude?: number
+      longitude?: number,
+      idempotencyKey?: string
     ): Promise<QRExchangeResult> {
       const response = await http.request<Omit<QRExchangeResult, 'success'>>('/exchanges/qr', {
         method: 'POST',
+        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
         body: JSON.stringify({
           qrData,
           myCardId,

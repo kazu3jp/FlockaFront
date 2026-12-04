@@ -1,5 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import * as Haptics from 'expo-haptics';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Linking, Modal, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Pressable } from '@/components/glass/Pressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,14 +9,15 @@ import { CollectionCardImage } from '@/components/collection/CollectionGridItem'
 import { CollectionState } from '@/components/collection/CollectionStates';
 import { KeyboardAvoidingArea } from '@/components/layout/KeyboardAvoidingArea';
 import { ExchangeCardThumbnail } from '@/components/collection/ExchangeCardThumbnail';
+import { useImageTransition } from '@/components/collection/useImageTransition';
 import {
   AppText, CardBackdrop, Chip, GlassBackground, GlassIconButton, GlassSurface, GlassTextField, Icon,
   MeishiCard, PrimaryButton, ScreenHeader, Sheet, TextButton,
 } from '@/components/glass';
 import { colors, radii, SCREEN_GUTTER, spacing, type as typeScale } from '@/constants/theme';
 import { confirmAlert } from '@/utils/alert';
-import { apiClient, type CollectionItem } from '@/utils/api';
-import { getErrorMessage } from '@/utils/errors';
+import { useAlbumStore } from '@/hooks/useCollection';
+import { apiClient } from '@/utils/api';
 
 function goBack() {
   if (router.canGoBack()) {
@@ -35,77 +37,82 @@ function formatDate(value: string) {
 
 export default function CardDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  // 別の名刺に替わったら中身ごと作り直す（メモの下書きや画像の状態を持ち越さない）
+  return <DetailContent key={id} id={id} />;
+}
+
+const MEMO_STATUS = {
+  pending: '保存待ち…',
+  saving: '保存中…',
+  saved: '保存済み',
+  failed: 'メモを保存できませんでした。通信を確認して再試行してください。',
+} as const;
+
+function DetailContent({ id }: { id: string }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const [exchangeData, setExchangeData] = useState<CollectionItem | null>(null);
+  const transition = useImageTransition();
+  // アルバムで端末に残した一覧から、すぐに出す（無ければ取りに行く）
+  const { store, collection } = useAlbumStore();
+  const exchangeData = collection.find(item => item.id === id);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [modalVisible, setModalVisible] = useState<boolean>(false);
+  const [attempt, setAttempt] = useState(0);
+  const [modalVisible, setModalVisible] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
-  const [memo, setMemo] = useState<string>("");
-  const [updating, setUpdating] = useState(false);
+  // メモは入力を止めて 0.65 秒で自動保存する
+  const [draft, setDraft] = useState<string>();
+  const [status, setStatus] = useState<keyof typeof MEMO_STATUS>();
   const [deleting, setDeleting] = useState(false);
+  const deleteInProgress = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const editVersion = useRef(0);
+  useEffect(() => () => { clearTimeout(timer.current); }, [store]);
+  const memo = draft ?? store.drafts.get(id) ?? exchangeData?.memo ?? '';
 
-  // データ取得
   useEffect(() => {
-    const fetchExchangeDetail = async () => {
-      if (!id) {
-        setError('交換IDが指定されていません');
-        setLoading(false);
-        return;
-      }
-
+    let active = true;
+    setLoading(true);
+    setError(null);
+    const load = async () => {
+      await store.hydrate();
+      if (!active) return;
       try {
-        setLoading(true);
-        setError(null);
-
-        // 一旦コレクション一覧を取得して、該当するアイテムを探す
-        // (個別エンドポイントが404のため)
-        const collections = await apiClient.getCollection();
-        const targetExchange = collections.find(item => item.id === id);
-
-        if (!targetExchange) {
-          setError('指定されたカードが見つかりません');
-          return;
-        }
-
-        setExchangeData(targetExchange);
-        setMemo(targetExchange.memo || "");
-      } catch (err) {
-        console.error('交換詳細の取得に失敗しました:', err);
-        setError(getErrorMessage(err, 'データの取得に失敗しました'));
+        if (id && !store.getSnapshot().collection.some(item => item.id === id)) await store.refresh();
+      } catch {
+        if (active) setError('名刺を読み込めませんでした。通信を確認して再試行してください。');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
+    void load();
+    return () => { active = false; };
+  }, [attempt, id, store]);
 
-    fetchExchangeDetail();
-  }, [id]);
-
-  // メモ更新処理
-  const handleUpdateMemo = async () => {
-    if (!id || !exchangeData) return;
-
-    try {
-      setUpdating(true);
-
-      // APIでメモを更新
-      await apiClient.updateExchangeMemo(id, memo);
-
-      // ローカル状態も更新
-      setExchangeData({ ...exchangeData, memo });
-
-      setModalVisible(false);
-      Alert.alert('成功', 'メモを更新しました。');
-    } catch (err) {
-      console.error('メモの更新に失敗しました:', err);
-      Alert.alert('エラー', 'メモの更新に失敗しました。もう一度お試しください。');
-    } finally {
-      setUpdating(false);
-    }
+  const saveMemo = (value: string) => {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    const version = ++editVersion.current;
+    setStatus('saving');
+    void store.saveMemo(id, value).then(saved => {
+      if (!saved || editVersion.current !== version) return;
+      setStatus('saved');
+      void Haptics.selectionAsync().catch(() => {});
+    }).catch(() => {
+      if (editVersion.current === version) setStatus('failed');
+    });
   };
 
-  // コレクション削除処理（「…」メニューから、確認してから消す）
+  const changeMemo = (value: string) => {
+    setDraft(value);
+    store.drafts.set(id, value);
+    editVersion.current += 1;
+    setStatus('pending');
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => saveMemo(value), 650);
+  };
+
+  // コレクション削除処理（「…」メニューから、確認してから消す）。消したら一覧からもすぐ消える
   const handleDeleteExchange = () => {
     setMenuVisible(false);
     confirmAlert({
@@ -113,19 +120,17 @@ export default function CardDetail() {
       message: 'この名刺をコレクションから削除しますか？\nこの操作は取り消せません。',
       confirmText: '削除',
       onConfirm: async () => {
+        if (deleteInProgress.current) return;
+        deleteInProgress.current = true;
+        setDeleting(true);
         try {
-          setDeleting(true);
-          await apiClient.deleteExchange(id);
-          Alert.alert('削除完了', 'コレクションから削除しました。', [
-            {
-              text: 'OK',
-              onPress: goBack
-            }
-          ]);
-        } catch (err) {
-          console.error('交換の削除に失敗しました:', err);
-          Alert.alert('エラー', '削除に失敗しました。もう一度お試しください。');
+          await store.remove(id);
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+          goBack();
+        } catch {
+          Alert.alert('削除できませんでした', '通信を確認して再試行してください。');
         } finally {
+          deleteInProgress.current = false;
           setDeleting(false);
         }
       },
@@ -139,12 +144,15 @@ export default function CardDetail() {
   const cardWidth = Math.min(width - SCREEN_GUTTER * 2, 400);
 
   const openMemo = () => {
-    setMemo(exchangeData?.memo ?? '');
+    // 前に保存できなかった下書きが残っていれば、そのことを知らせる
+    if (!status && store.drafts.has(id)) setStatus('failed');
     setModalVisible(true);
   };
 
+  // 閉じるときに保存待ちのメモがあれば、すぐに保存する
   const closeMemo = () => {
-    if (!updating) setModalVisible(false);
+    if (timer.current) saveMemo(memo);
+    setModalVisible(false);
   };
 
   return (
@@ -160,13 +168,13 @@ export default function CardDetail() {
         <View style={[styles.hero, { paddingTop: insets.top + spacing.xs + 44 + spacing.lg }]}>
           <View style={{ width: cardWidth }}>
             {exchangeData
-              ? <CollectionCardImage card={exchangeData.card} size="lg" priority="high" />
+              ? <CollectionCardImage card={exchangeData.card} size="lg" priority="high" transition={transition} />
               : <MeishiCard size="lg" width="fill" />}
           </View>
         </View>
 
         <GlassSurface radius={radii.sheet} intensity={0} style={[styles.sheet, { paddingBottom: insets.bottom + spacing.xl }]}>
-          {loading ? (
+          {loading && !exchangeData ? (
             <View style={styles.skeleton} accessible accessibilityLabel="名刺を読み込み中" accessibilityRole="progressbar">
               <View style={[styles.bar, { width: '55%', height: 36 }]} />
               <View style={[styles.bar, { width: '35%' }]} />
@@ -177,8 +185,8 @@ export default function CardDetail() {
               icon="album"
               title="名刺を開けませんでした"
               message={error ?? '名刺が見つかりません'}
-              actionLabel="アルバムに戻る"
-              onAction={goBack}
+              actionLabel={error ? 'もう一度読み込む' : 'アルバムに戻る'}
+              onAction={error ? () => setAttempt(value => value + 1) : goBack}
             />
           ) : (
             <>
@@ -192,6 +200,7 @@ export default function CardDetail() {
                   name="edit"
                   variant="solid"
                   size={60}
+                  disabled={deleting}
                   onPress={openMemo}
                 />
               </View>
@@ -205,7 +214,7 @@ export default function CardDetail() {
                       label={link.title || link.url}
                       accessibilityRole="link"
                       onPress={() => {
-                        Linking.openURL(link.url).catch(() => Alert.alert('リンクを開けませんでした'));
+                        Linking.openURL(link.url).catch(() => Alert.alert('リンクを開けませんでした', 'リンク先を確認してください。'));
                       }}
                     />
                   ))}
@@ -234,9 +243,12 @@ export default function CardDetail() {
                 </View>
               </View>
 
-              {exchangeData.memo
-                ? <AppText style={styles.memo}>{exchangeData.memo}</AppText>
+              {memo
+                ? <AppText style={styles.memo}>{memo}</AppText>
                 : <AppText tone="muted">メモはまだありません</AppText>}
+              {!!status && !modalVisible && (
+                <AppText variant="caption" tone={status === 'failed' ? 'danger' : 'muted'} accessibilityLiveRegion="polite">{MEMO_STATUS[status]}</AppText>
+              )}
             </>
           )}
         </GlassSurface>
@@ -250,7 +262,7 @@ export default function CardDetail() {
           <GlassIconButton
             accessibilityLabel="その他"
             name="more"
-            disabled={deleting}
+            disabled={deleting || status === 'pending' || status === 'saving'}
             onPress={() => setMenuVisible(true)}
           />
         )}
@@ -279,14 +291,17 @@ export default function CardDetail() {
               label="メモ"
               placeholder="どこで、どんな話をした？"
               value={memo}
-              onChangeText={setMemo}
+              onChangeText={changeMemo}
               multiline
               autoFocus
-              editable={!updating}
               style={styles.input}
             />
-            <PrimaryButton label="保存" loading={updating} onPress={handleUpdateMemo} />
-            <TextButton label="キャンセル" tone="muted" disabled={updating} onPress={closeMemo} />
+            {/* 入力を止めると自動で保存する。保存の様子をここに出す */}
+            <AppText variant="caption" tone={status === 'failed' ? 'danger' : 'muted'} accessibilityLiveRegion="polite" style={styles.memoStatus}>
+              {status ? MEMO_STATUS[status] : '入力すると自動で保存します'}
+            </AppText>
+            {status === 'failed' && <TextButton label="再試行" onPress={() => saveMemo(memo)} />}
+            <PrimaryButton label="完了" onPress={closeMemo} />
           </GlassSurface>
         </KeyboardAvoidingArea>
       </Modal>
@@ -326,5 +341,6 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
   overlay: { flex: 1, justifyContent: 'center', padding: SCREEN_GUTTER, backgroundColor: colors.scrim },
   editor: { width: '100%', maxWidth: 480, alignSelf: 'center', padding: spacing.md, gap: spacing.sm, backgroundColor: colors.background },
+  memoStatus: { marginTop: -spacing.xs },
   input: { ...typeScale.body, minHeight: 120, paddingVertical: spacing.sm, textAlignVertical: 'top' },
 });
