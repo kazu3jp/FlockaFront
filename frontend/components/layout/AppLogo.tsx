@@ -1,24 +1,34 @@
-import { Image, View } from 'react-native';
+import { GlassSurface } from '@/components/glass';
+import { colors, fonts, shadows, spacing } from '@/constants/theme';
+import { StyleSheet, Text, View } from 'react-native';
 
-type AppLogoProps = {
-  /** 外側の View の className（スタート画面は "items-center mb-20"） */
-  className?: string;
-};
-
-/** アプリアイコン＋アプリ名のロゴ（index / sign-in / sign-up） */
-export function AppLogo({ className = 'items-center' }: AppLogoProps) {
+export function AppLogo() {
   return (
-    <View className={className}>
-      <Image
-        source={require('../../assets/images/flocka-app-icon.png')}
-        className="w-28 h-28"
-        resizeMode="contain"
-      />
-      <Image
-        source={require('../../assets/images/flocka-app-name.png')}
-        className='w-28 h-28'
-        resizeMode='contain'
-      />
+    <View style={styles.brand}>
+      <View aria-hidden style={styles.cards}>
+        <View style={[styles.card, styles.leftCard]} />
+        <View style={[styles.card, styles.rightCard]} />
+        <GlassSurface radius={20} style={[styles.card, styles.frontCard]}>
+          <Text style={styles.cardLabel}>FLOCKA</Text>
+          <View style={styles.cardLine} />
+        </GlassSurface>
+      </View>
+      <Text accessibilityRole="header" style={styles.wordmark}>Flocka</Text>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  brand: { alignItems: 'center', gap: spacing.md },
+  cards: { width: '90%', maxWidth: 320, aspectRatio: 1.14, alignItems: 'center', justifyContent: 'center' },
+  card: { position: 'absolute', width: '86%', aspectRatio: 91 / 55, borderRadius: 20, ...shadows.floating },
+  leftCard: { backgroundColor: colors.mist, transform: [{ translateX: -12 }, { translateY: -35 }, { rotate: '-10deg' }] },
+  rightCard: { backgroundColor: colors.fog, transform: [{ translateX: 12 }, { rotate: '7deg' }] },
+  frontCard: {
+    transform: [{ translateY: 38 }, { rotate: '-2deg' }],
+    padding: spacing.md, justifyContent: 'space-between',
+  },
+  cardLabel: { fontFamily: fonts.bold, fontSize: 11, letterSpacing: 3, color: colors.secondaryText },
+  cardLine: { width: '52%', height: 10, borderRadius: 5, backgroundColor: colors.mist },
+  wordmark: { fontFamily: fonts.bold, fontSize: 36, letterSpacing: 1, color: colors.text },
+});

@@ -1,15 +1,12 @@
-import { AuthPrimaryButton, AuthSecondaryButton } from '@/components/form/AuthButtons';
-import { AuthTextField } from '@/components/form/AuthTextField';
-import { PasswordField } from '@/components/form/PasswordField';
-import { AppLogo } from '@/components/layout/AppLogo';
-import { APP_BACKGROUND_COLOR } from '@/constants/ui';
+import { GlassTextField, PrimaryButton, SecondaryButton } from '@/components/glass';
+import { AuthCardLayout } from '@/components/layout/AuthCardLayout';
+import { Alert } from 'react-native';
 import { useAuth } from '@/contexts/AuthContext';
 import { handleCommonNetworkError, showInputError, showUnexpectedErrorAlert } from '@/utils/alert';
 import { errorMessageIncludes } from '@/utils/errors';
 import { getCredentialsInputError } from '@/utils/validation';
 import { router } from 'expo-router';
 import { useState } from "react";
-import { Alert, Pressable, Text, View } from "react-native";
 
 export default function SignIn() {
   const [email, setEmail] = useState<string>("");
@@ -114,31 +111,41 @@ export default function SignIn() {
   };
 
   return (
-    <View className="flex-1 items-center justify-center" style={{ backgroundColor: APP_BACKGROUND_COLOR }}>
-      <AppLogo />
-      <View className="w-full px-16 mt-4">
-        <AuthTextField
-          label="メールアドレス"
-          placeholder="sample@example.com"
-          keyboardType="email-address"
-          value={email}
-          onChangeText={setEmail}
-        />
-        <PasswordField
-          className="mt-6"
-          value={password}
-          onChangeText={setPassword}
-        />
-        <Pressable onPress={() => router.push({ pathname: '/forgot-password' })}>
-          <Text className="text-sm mt-3 text-right text-blue-400">パスワードを忘れた方</Text>
-        </Pressable>
-      </View>
-      <View className='w-full px-16 mt-12'>
-        <AuthPrimaryButton title="ログイン" onPress={handleSignIn} loading={isLoading} />
-      </View>
-      <View className='w-full px-16'>
-        <AuthSecondaryButton title="新規登録はこちら" onPress={() => router.navigate('/sign-up')} />
-      </View>
-    </View>
+    <AuthCardLayout
+      title="ログイン"
+      onBack={() => router.canGoBack() ? router.back() : router.replace('/')}
+      footer={
+        <>
+          <PrimaryButton label="ログイン" onPress={handleSignIn} loading={isLoading} />
+          <SecondaryButton label="新規登録はこちら" onPress={() => router.navigate('/sign-up')} />
+        </>
+      }
+    >
+      <GlassTextField
+        label="メールアドレス"
+        placeholder="sample@example.com"
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="email"
+        value={email}
+        onChangeText={setEmail}
+      />
+      <GlassTextField
+        label="パスワード"
+        placeholder="パスワードを入力"
+        password
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="current-password"
+        value={password}
+        onChangeText={setPassword}
+      />
+      <SecondaryButton
+        label="パスワードを忘れた"
+        style={{ alignSelf: 'flex-end' }}
+        onPress={() => router.push({ pathname: '/forgot-password' })}
+      />
+    </AuthCardLayout>
   );
 }

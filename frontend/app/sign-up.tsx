@@ -1,14 +1,13 @@
-import { AuthPrimaryButton, AuthSecondaryButton } from '@/components/form/AuthButtons';
-import { AuthTextField } from '@/components/form/AuthTextField';
-import { PasswordField } from '@/components/form/PasswordField';
-import { AppLogo } from '@/components/layout/AppLogo';
+import { GlassTextField, PrimaryButton, SecondaryButton } from '@/components/glass';
+import { AuthCardLayout } from '@/components/layout/AuthCardLayout';
+import { colors, fonts } from '@/constants/theme';
+import { Alert, Text } from 'react-native';
 import { handleCommonNetworkError, showInputError, showUnexpectedErrorAlert } from '@/utils/alert';
 import { apiClient } from '@/utils/api';
 import { errorMessageIncludes } from '@/utils/errors';
 import { getCredentialsInputError } from '@/utils/validation';
 import { router } from 'expo-router';
 import { useState } from "react";
-import { Alert, View } from "react-native";
 
 export default function SignUp() {
   const [email, setEmail] = useState<string>("");
@@ -88,31 +87,40 @@ export default function SignUp() {
   };
 
   return (
-    <View className="flex-1 items-center justify-center">
-      <AppLogo />
-      <View className="w-full px-16 mt-4">
-        <AuthTextField
-          label="メールアドレス"
-          placeholder="sample@example.com"
-          keyboardType="email-address"
-          value={email}
-          onChangeText={setEmail}
-        />
-        <PasswordField
-          className="mt-6"
-          value={password}
-          onChangeText={setPassword}
-          iconSize={28}
-          toggleHitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          toggleStyle={{ padding: 8 }}
-        />
-      </View>
-      <View className='w-full px-16 mt-16'>
-        <AuthPrimaryButton title="新規登録" onPress={handleSignUp} loading={isLoading} />
-      </View>
-      <View className='w-full px-16'>
-        <AuthSecondaryButton title="ログインはこちら" onPress={() => router.navigate('/sign-in')} />
-      </View>
-    </View>
+    <AuthCardLayout
+      title="新規登録"
+      step={0}
+      onBack={() => router.canGoBack() ? router.back() : router.replace('/')}
+      footer={
+        <>
+          <Text style={{ color: colors.mutedText, fontFamily: fonts.regular, textAlign: 'center', fontSize: 12 }}>
+            利用規約とプライバシーポリシーに同意して登録
+          </Text>
+          <PrimaryButton label="登録する" onPress={handleSignUp} loading={isLoading} />
+          <SecondaryButton label="ログインはこちら" onPress={() => router.navigate('/sign-in')} />
+        </>
+      }
+    >
+      <GlassTextField
+        label="メールアドレス"
+        placeholder="sample@example.com"
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="email"
+        value={email}
+        onChangeText={setEmail}
+      />
+      <GlassTextField
+        label="パスワード"
+        placeholder="8文字以上"
+        password
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="new-password"
+        value={password}
+        onChangeText={setPassword}
+      />
+    </AuthCardLayout>
   );
 }
