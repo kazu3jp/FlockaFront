@@ -1,13 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { memo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { CARD_ASPECT_RATIO } from '@/constants/card';
 import { colors, fonts, spacing } from '@/constants/theme';
 import { apiClient, type CollectionItem } from '@/utils/api';
 
-export function CollectionCardImage({ card }: { card: CollectionItem['card'] }) {
+export function CollectionCardImage({ card, transition }: { card: CollectionItem['card']; transition: number }) {
   const uri = apiClient.resolveCardImageUrl(card.image_url, card.image_key);
   const [failedUri, setFailedUri] = useState<string>();
 
@@ -18,7 +19,10 @@ export function CollectionCardImage({ card }: { card: CollectionItem['card'] }) 
           accessibilityLabel={`${card.card_name}の名刺画像`}
           source={{ uri }}
           style={StyleSheet.absoluteFill}
-          resizeMode="contain"
+          contentFit="contain"
+          cachePolicy="memory-disk"
+          recyclingKey={uri}
+          transition={transition}
           onError={() => setFailedUri(uri)}
         />
       ) : (
@@ -31,7 +35,7 @@ export function CollectionCardImage({ card }: { card: CollectionItem['card'] }) 
   );
 }
 
-export function CollectionGridItem({ item, showExchangeCard }: { item: CollectionItem; showExchangeCard: boolean }) {
+export const CollectionGridItem = memo(function CollectionGridItem({ item, showExchangeCard, transition }: { item: CollectionItem; showExchangeCard: boolean; transition: number }) {
   const exchangeCard = showExchangeCard ? item.my_card_name : null;
   return (
     <Pressable
@@ -40,11 +44,11 @@ export function CollectionGridItem({ item, showExchangeCard }: { item: Collectio
       style={({ pressed }) => [styles.cell, pressed && styles.pressed]}
       onPress={() => router.push({ pathname: '/card-detail', params: { id: item.id } })}
     >
-      <CollectionCardImage card={item.card} />
+      <CollectionCardImage card={item.card} transition={transition} />
       {!!exchangeCard && <Text numberOfLines={1} style={styles.label}>{exchangeCard}</Text>}
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   cell: { flex: 1 },
