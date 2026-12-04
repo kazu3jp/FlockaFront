@@ -1,22 +1,23 @@
-import { CardFormScreen } from '@/components/card/CardFormScreen';
-import { CardPhoto } from '@/components/card/CardPhoto';
-import { createEmptyLink, isCompleteLink, removeLinkAt, updateLinkAt } from '@/components/card/cardLinks';
+import { FormField, LinkEditor, useLinkEditor } from '@/components/card/CardFormParts';
+import { CardFormScreen, FormPrimaryButton } from '@/components/card/CardFormScreen';
 import { pickCardImage } from '@/components/card/pickCardImage';
-import { GlassIconButton, GlassSurface, GlassTextField, PrimaryButton, SecondaryButton } from '@/components/glass';
-import { colors, fonts } from '@/constants/theme';
+import { AppText, MeishiCard, SecondaryButton, TextButton } from '@/components/glass';
+import { colors, spacing } from '@/constants/theme';
 import { alertAndGoBack, confirmAlert } from '@/utils/alert';
-import { apiClient, type Card, type CardLink } from '@/utils/api';
-import { Ionicons } from '@expo/vector-icons';
+import { apiClient, type Card } from '@/utils/api';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet } from 'react-native';
+
+const BIO_MAX = 200;
 
 export default function EditCard() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [card, setCard] = useState<Card | null>(null);
   const [cardName, setCardName] = useState('');
   const [bio, setBio] = useState('');
-  const [links, setLinks] = useState<CardLink[]>([]);
+  const linkEditor = useLinkEditor();
+  const { setLinks } = linkEditor;
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
@@ -54,7 +55,7 @@ export default function EditCard() {
     };
 
     fetchCardData();
-  }, [id]);
+  }, [id, setLinks]);
 
   const pickImage = async () => {
     try {
@@ -72,6 +73,9 @@ export default function EditCard() {
       Alert.alert('エラー', 'カード名は必須です。');
       return;
     }
+    // 追加しかけのリンクがあれば、それも含めて保存する（不完全なら知らせて止まる）
+    const links = linkEditor.collect();
+    if (!links) return;
 
     try {
       setUpdating(true);
@@ -88,7 +92,7 @@ export default function EditCard() {
         card_name: cardName,
         bio,
         image_key: imageKey,
-        links: links.filter(isCompleteLink),
+        links,
       });
 
       Alert.alert('成功', 'カード情報を更新しました。', [
@@ -132,7 +136,9 @@ export default function EditCard() {
   if (loading || !card) {
     return (
       <CardFormScreen title="名刺を編集">
-        {loading ? <ActivityIndicator color={colors.text} /> : <Text>名刺を読み込めませんでした</Text>}
+        {loading
+          ? <ActivityIndicator color={colors.text} style={styles.loading} />
+          : <AppText variant="body" tone="secondary">名刺を読み込めませんでした</AppText>}
       </CardFormScreen>
     );
   }
@@ -142,57 +148,44 @@ export default function EditCard() {
       title="名刺を編集"
       busy={busy}
       footer={
-        <View style={{ gap: 12 }}>
-          <PrimaryButton label="保存する" loading={updating} disabled={deleting || !cardName.trim()} onPress={handleUpdateCard} />
-          <SecondaryButton label="名刺を削除" loading={deleting} disabled={updating} onPress={handleDeleteCard} />
-        </View>
+        <>
+          <FormPrimaryButton label="保存する" loading={updating} disabled={deleting || !cardName.trim()} onPress={handleUpdateCard} />
+          <TextButton label="この名刺を削除" tone="danger" loading={deleting} disabled={updating} onPress={handleDeleteCard} />
+        </>
       }>
-      <CardPhoto uri={imageUri} />
-      <SecondaryButton label="画像を変更" disabled={busy} onPress={pickImage} />
-      <GlassTextField label="名前（必須）" value={cardName} onChangeText={setCardName} maxLength={50} editable={!busy} />
-      <GlassTextField
-        label={`ひとこと（${bio.length}/200）`}
+      {/* 名刺を大きく。写真の変更は名刺の上のすりガラスのボタン */}
+      <MeishiCard uri={imageUri} width="fill" accessibilityLabel="名刺画像" priority="high">
+        <SecondaryButton
+          label="写真を変える"
+          icon="image"
+          disabled={busy}
+          onPress={pickImage}
+          style={styles.changePhoto}
+        />
+      </MeishiCard>
+      <FormField
+        label="名前"
+        value={cardName}
+        onChangeText={setCardName}
+        maxLength={50}
+        editable={!busy}
+        hint={cardName.trim() ? undefined : '名前を入れると保存できます'}
+      />
+      <FormField
+        label="ひとこと"
         value={bio}
         onChangeText={setBio}
         multiline
-        maxLength={200}
+        maxLength={BIO_MAX}
         editable={!busy}
-        textAlignVertical="top"
-        style={{ minHeight: 104, paddingTop: 12 }}
+        count={{ value: bio.length, max: BIO_MAX }}
       />
-      <Text accessibilityRole="header" style={{ color: colors.text, fontFamily: fonts.bold, fontSize: 20 }}>リンク</Text>
-      {links.map((link, index) => (
-        <GlassSurface key={index} style={{ gap: 12, padding: 16 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text style={{ color: colors.text, fontFamily: fonts.bold }}>リンク {index + 1}</Text>
-            <GlassIconButton
-              accessibilityLabel={`リンク ${index + 1} を外す`}
-              icon={<Ionicons name="close" size={18} color={colors.text} />}
-              disabled={busy}
-              onPress={() => setLinks((previous) => removeLinkAt(previous, index))}
-            />
-          </View>
-          <GlassTextField
-            label="リンク名"
-            value={link.title}
-            editable={!busy}
-            onChangeText={(value) => setLinks((previous) => updateLinkAt(previous, index, 'title', value))}
-          />
-          <GlassTextField
-            label="URL"
-            value={link.url}
-            editable={!busy}
-            keyboardType="url"
-            autoCapitalize="none"
-            onChangeText={(value) => setLinks((previous) => updateLinkAt(previous, index, 'url', value))}
-          />
-        </GlassSurface>
-      ))}
-      <SecondaryButton
-        label="＋ リンクを追加"
-        disabled={busy}
-        onPress={() => setLinks((previous) => [...previous, createEmptyLink()])}
-      />
+      <LinkEditor editor={linkEditor} disabled={busy} />
     </CardFormScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  loading: { marginTop: spacing.xl },
+  changePhoto: { position: 'absolute', right: spacing.sm, bottom: spacing.sm },
+});

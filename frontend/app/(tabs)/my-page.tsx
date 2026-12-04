@@ -1,14 +1,15 @@
-import { CardPhoto } from '@/components/card/CardPhoto';
-import { GlassBackground, GlassIconButton, GlassSurface, SecondaryButton } from '@/components/glass';
-import { colors, fonts, spacing, TAB_BAR_SPACE } from '@/constants/theme';
+import { AppText, GlassBackground, GlassIconButton, Icon, MeishiCard, TextButton } from '@/components/glass';
+import { CARD_ASPECT_RATIO } from '@/constants/card';
+import { colors, radii, SCREEN_GUTTER, spacing, TAB_BAR_SPACE } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useMyCards } from '@/hooks/useMyCards';
 import { confirmAlert } from '@/utils/alert';
 import { apiClient } from '@/utils/api';
-import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
+const createCard = () => router.push('/create-card');
 
 export default function MyPage() {
   const { logout, user } = useAuth();
@@ -37,37 +38,41 @@ export default function MyPage() {
         <ScrollView
           contentContainerStyle={styles.content}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
-          <Text accessibilityRole="header" style={styles.title}>マイページ</Text>
-          <View style={styles.heading}>
-            <Text accessibilityRole="header" style={styles.sectionTitle}>自分の名刺</Text>
-            <GlassIconButton
-              accessibilityLabel="名刺を作成"
-              icon={<Ionicons name="add" size={24} color={colors.text} />}
-              onPress={() => router.push('/create-card')}
-            />
+          {/* 見出し（モック Album.dc.html と同じ形: 大見出し＋枚数、右に丸ボタン） */}
+          <View style={styles.header}>
+            <View style={styles.heading}>
+              <AppText variant="display">マイページ</AppText>
+              {/* 読み込み中・0 枚は枚数を出さない（高さは保って見出しを動かさない） */}
+              <AppText variant="caption" tone="muted">{cards.length ? `自分の名刺 ${cards.length}枚` : ' '}</AppText>
+            </View>
+            <GlassIconButton accessibilityLabel="名刺を作成" name="plus" onPress={createCard} />
           </View>
-          {isLoading && !cards.length && <ActivityIndicator color={colors.text} />}
-          {!isLoading && !cards.length && <Text style={styles.detail}>名刺がありません</Text>}
-          {cards.map((card) => (
-            <Pressable
-              key={card.id}
-              accessibilityRole="button"
-              accessibilityLabel={`${card.card_name}を編集`}
-              style={({ pressed }) => pressed && styles.pressed}
-              onPress={() => router.push({ pathname: '/edit-card', params: { id: card.id } })}>
-              <CardPhoto
-                uri={apiClient.resolveCardImageUrl(card.image_url, card.image_key)}
-                fallbackSource={require('../../assets/images/sample-profile-card.png')}
-              />
-              <Text style={styles.cardName}>{card.card_name}</Text>
-            </Pressable>
-          ))}
+
+          <View style={styles.cards}>
+            {isLoading && !cards.length && <ActivityIndicator color={colors.text} style={styles.loading} />}
+            {!isLoading && !cards.length && <EmptyCard />}
+            {cards.map((card, index) => (
+              <Pressable
+                key={card.id}
+                accessibilityRole="button"
+                accessibilityLabel={`${card.card_name}を編集`}
+                style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+                onPress={() => router.push({ pathname: '/edit-card', params: { id: card.id } })}>
+                <MeishiCard
+                  uri={apiClient.resolveCardImageUrl(card.image_url, card.image_key)}
+                  width="fill"
+                  accessibilityLabel={card.card_name}
+                  priority={index < 2 ? 'high' : 'normal'}
+                />
+                <AppText variant="captionBold" numberOfLines={1} style={styles.cardName}>{card.card_name}</AppText>
+              </Pressable>
+            ))}
+          </View>
+
+          {/* アカウントは下の方に小さく */}
           <View style={styles.account}>
-            <Text accessibilityRole="header" style={styles.sectionTitle}>アカウント</Text>
-            <GlassSurface style={styles.email}>
-              <Text style={styles.detail}>{user?.email ?? ''}</Text>
-            </GlassSurface>
-            <SecondaryButton label="ログアウト" onPress={handleLogout} />
+            {!!user?.email && <AppText variant="caption" tone="muted" numberOfLines={1}>{user.email}</AppText>}
+            <TextButton label="ログアウト" tone="muted" icon="logout" onPress={handleLogout} />
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -75,15 +80,45 @@ export default function MyPage() {
   );
 }
 
+/** 名刺が 0 枚のとき。名刺の形の点線の枠を押すと作成へ */
+function EmptyCard() {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="名刺をつくる"
+      onPress={createCard}
+      style={({ pressed }) => [styles.empty, pressed && styles.pressed]}>
+      <Icon name="plus" size={24} strokeWidth={1.8} />
+      <AppText variant="bodyBold">名刺をつくる</AppText>
+      <AppText variant="caption" tone="muted">写真を 1 枚選ぶだけで、交換に使えます</AppText>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: spacing.md, paddingBottom: TAB_BAR_SPACE, gap: spacing.sm },
-  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { color: colors.text, fontFamily: fonts.bold, fontSize: 28 },
-  sectionTitle: { color: colors.text, fontFamily: fonts.bold, fontSize: 20 },
-  detail: { color: colors.secondaryText, fontFamily: fonts.regular, fontSize: 16 },
-  cardName: { color: colors.text, fontFamily: fonts.bold, fontSize: 16, marginTop: spacing.xs },
-  account: { gap: spacing.sm, marginTop: spacing.lg },
-  email: { padding: spacing.sm },
+  content: {
+    flexGrow: 1,
+    paddingHorizontal: SCREEN_GUTTER,
+    paddingTop: spacing.sm,
+    paddingBottom: TAB_BAR_SPACE,
+  },
+  header: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
+  heading: { gap: 2 },
+  cards: { marginTop: spacing.md, gap: spacing.md },
+  loading: { marginTop: spacing.xl },
+  card: { gap: spacing.xs },
+  cardName: { paddingHorizontal: spacing.xxs },
+  empty: {
+    aspectRatio: CARD_ASPECT_RATIO,
+    borderRadius: radii.card,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: colors.inactive,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+  },
+  account: { marginTop: 'auto', paddingTop: spacing.xl, alignItems: 'center' },
   pressed: { opacity: 0.7 },
 });

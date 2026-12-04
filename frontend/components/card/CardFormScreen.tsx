@@ -1,32 +1,65 @@
-import { GlassBackground, GlassIconButton, StepDots } from '@/components/glass';
-import { colors, fonts, spacing } from '@/constants/theme';
+import { AppText, GlassBackground, GlassIconButton, PrimaryButton, StepDots, type ButtonProps } from '@/components/glass';
+import { colors, SCREEN_GUTTER, spacing } from '@/constants/theme';
 import { router, Stack } from 'expo-router';
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+/** 作成の手順の数（写真 → 名前・ひとこと → リンク → 確認） */
+export const CARD_FORM_STEPS = 4;
+
+/** 戻る（作成の最初の手順では閉じる）。前の画面が無いときはマイページへ */
+function leave() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/(tabs)/my-page');
+}
+
+/**
+ * 作成・編集の上の行。左に丸い戻る／閉じる、中央に手順のドット（モック CreatePhoto.dc.html）。
+ * floating は写真の上に置くとき（確認画面）で、ドットをすりガラスのピルに載せる。
+ */
+export function CardFormHeader({ step, busy, floating = false, style }: {
+  step?: number;
+  busy?: boolean;
+  floating?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const isFirst = step === 0;
+  return (
+    <View style={[styles.header, style]}>
+      <GlassIconButton
+        accessibilityLabel={isFirst ? '閉じる' : '戻る'}
+        name={isFirst ? 'close' : 'back'}
+        disabled={busy}
+        onPress={leave}
+      />
+      {step !== undefined && (
+        <StepDots count={CARD_FORM_STEPS} current={step} style={floating ? styles.floatingDots : undefined} />
+      )}
+      <View style={styles.headerSpacer} />
+    </View>
+  );
+}
+
+/**
+ * 作成・編集の画面の枠。上の行、見出し 28/700（左に写真の小さな見本を置ける）、中身、下に主ボタン。
+ * 主ボタンは中身が短くても画面の下に付く。キーボードが出たときは中身ごと上に逃げる。
+ */
 export function CardFormScreen({ title, step, thumbnail, children, footer, busy }: {
   title?: string;
   step?: number;
+  /** 見出しの左に置く写真の小さな見本 */
   thumbnail?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  /** 保存中は戻る・スワイプで戻るを止める */
   busy?: boolean;
 }) {
   return (
     <GlassBackground variant="create">
       <Stack.Screen options={{ headerShown: false, gestureEnabled: !busy }} />
       <SafeAreaView style={styles.fill}>
-        <View style={styles.header}>
-          <GlassIconButton
-            accessibilityLabel={step === 0 ? '閉じる' : '戻る'}
-            name={step === 0 ? 'close' : 'back'}
-            disabled={busy}
-            onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/my-page')}
-          />
-          {step !== undefined && <StepDots count={4} current={step} />}
-          <View style={styles.headerSpacer} />
-        </View>
+        <CardFormHeader step={step} busy={busy} />
         <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView
             keyboardShouldPersistTaps="handled"
@@ -35,10 +68,10 @@ export function CardFormScreen({ title, step, thumbnail, children, footer, busy 
             {title && (
               <View style={styles.titleRow}>
                 {thumbnail}
-                <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+                <AppText variant="display" style={styles.title}>{title}</AppText>
               </View>
             )}
-            {children}
+            <View style={styles.body}>{children}</View>
             {footer && <View style={styles.footer}>{footer}</View>}
           </ScrollView>
         </KeyboardAvoidingView>
@@ -47,18 +80,34 @@ export function CardFormScreen({ title, step, thumbnail, children, footer, busy 
   );
 }
 
+/**
+ * 作成・編集の主ボタン。押せないときは濃い灰色の帯にせず、黒を薄く（30%）して下がって見せる。
+ * 押せない理由は、ボタンではなく欄の下に小さく出す。
+ */
+export function FormPrimaryButton({ disabled, style, ...props }: ButtonProps) {
+  return <PrimaryButton {...props} disabled={disabled} style={[disabled && styles.primaryOff, style as StyleProp<ViewStyle>]} />;
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   header: {
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: SCREEN_GUTTER,
     paddingTop: spacing.xs,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
   headerSpacer: { width: 44 },
-  content: { flexGrow: 1, padding: spacing.md, gap: spacing.md },
+  floatingDots: { height: 28, paddingHorizontal: 12, borderRadius: 14, backgroundColor: colors.glass },
+  content: {
+    flexGrow: 1,
+    paddingHorizontal: SCREEN_GUTTER,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.md,
+  },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  title: { color: colors.text, fontFamily: fonts.bold, fontSize: 28, flexShrink: 1 },
-  footer: { marginTop: 'auto' },
+  title: { flexShrink: 1 },
+  body: { marginTop: spacing.md, gap: spacing.md },
+  footer: { marginTop: 'auto', paddingTop: spacing.lg, gap: spacing.xs },
+  primaryOff: { opacity: 0.3 },
 });

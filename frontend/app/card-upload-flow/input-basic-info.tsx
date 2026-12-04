@@ -1,35 +1,44 @@
-import { CardFormScreen } from '@/components/card/CardFormScreen';
-import { CardPhoto } from '@/components/card/CardPhoto';
+import { FormField, PhotoThumb } from '@/components/card/CardFormParts';
+import { CardFormScreen, FormPrimaryButton } from '@/components/card/CardFormScreen';
 import { pushInputLinks, useInputBasicInfoParams } from '@/components/card/cardUploadFlow';
-import { GlassTextField, PrimaryButton } from '@/components/glass';
 import { useState } from 'react';
+
+const BIO_MAX = 80;
 
 export default function InputBasicInfo() {
   const { imageUri } = useInputBasicInfoParams();
   const [name, setName] = useState('');
   const [bio, setBio] = useState('');
+  const hasName = Boolean(name.trim());
 
   return (
     <CardFormScreen
       title="名前・ひとこと"
       step={1}
-      thumbnail={<CardPhoto uri={imageUri} size="sm" style={{ width: 72 }} />}
+      thumbnail={<PhotoThumb uri={imageUri} />}
       footer={
-        <PrimaryButton
+        <FormPrimaryButton
           label="次へ"
-          disabled={!name.trim() || !imageUri}
+          disabled={!hasName || !imageUri}
           onPress={() => pushInputLinks({ imageUri, name, bio })}
         />
       }>
-      <GlassTextField label="名前（必須）" value={name} onChangeText={setName} maxLength={50} />
-      <GlassTextField
-        label={`ひとこと（${bio.length}/80）`}
+      <FormField
+        label="名前"
+        value={name}
+        onChangeText={setName}
+        maxLength={50}
+        returnKeyType="next"
+        hint={hasName ? undefined : '名前を入れると次へ進めます'}
+      />
+      <FormField
+        label="ひとこと"
         value={bio}
         onChangeText={setBio}
         multiline
-        maxLength={80}
-        textAlignVertical="top"
-        style={{ minHeight: 104, paddingTop: 12 }}
+        maxLength={BIO_MAX}
+        placeholder="写真と散歩が好き"
+        count={{ value: bio.length, max: BIO_MAX }}
       />
     </CardFormScreen>
   );
