@@ -1,77 +1,28 @@
-import { LoadingButton } from '@/components/form/LoadingButton';
-import { LoadingView } from '@/components/layout/LoadingView';
-import { APP_BACKGROUND_COLOR } from '@/constants/ui';
+import { Ionicons } from '@expo/vector-icons';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Alert, View, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { CollectionCardImage } from '@/components/collection/CollectionGridItem';
+import { CollectionState } from '@/components/collection/CollectionStates';
+import { GlassBackground, GlassIconButton, GlassSurface, GlassTextField, PrimaryButton, SecondaryButton } from '@/components/glass';
+import { colors, fonts, radii, spacing } from '@/constants/theme';
 import { confirmAlert } from '@/utils/alert';
-import { apiClient, type CardLink, type CollectionItem } from '@/utils/api';
+import { apiClient, type CollectionItem } from '@/utils/api';
 import { getErrorMessage } from '@/utils/errors';
-import { MaterialIcons } from "@expo/vector-icons";
-import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
-import { Alert, Image, Linking, Modal, Pressable, Text, TextInput, View } from "react-native";
 
-/** リンクのボタン一覧（リンクがなければ「リンクなし」） */
-function LinkButtons({ links }: { links?: CardLink[] }) {
-  if (!Array.isArray(links) || links.length === 0) {
-    return <Text className="text-gray-500 mb-4">リンクなし</Text>;
+function goBack() {
+  if (router.canGoBack()) {
+    router.back();
+  } else {
+    router.replace('/(tabs)/correction');
   }
-  return (
-    <View className="flex-row gap-4 mb-4 flex-wrap justify-center">
-      {links.map((item, index) => (
-        <Pressable
-          key={index}
-          onPress={() => Linking.openURL(item.url)}
-          className="min-w-32 p-3 rounded-lg border border-gray-300 items-center"
-        >
-          <Text className="text-center font-medium text-xs">{item.title}</Text>
-        </Pressable>
-      ))}
-    </View>
-  );
-}
-
-type MemoEditModalProps = {
-  memo: string;
-  onChangeMemo: (memo: string) => void;
-  updating: boolean;
-  onSubmit: () => void;
-  onClose: () => void;
-};
-
-/** メモ編集モーダル */
-function MemoEditModal({ memo, onChangeMemo, updating, onSubmit, onClose }: MemoEditModalProps) {
-  return (
-    <Modal transparent onRequestClose={onClose}>
-      <View className="flex-1 items-center justify-center bg-black/30">
-        <View className="w-80 bg-white rounded-2xl p-6 shadow-gray-200 shadow-sm">
-          {/* 閉じるボタン */}
-          <Pressable onPress={onClose} className="mb-4 self-end">
-            <MaterialIcons name="close" size={28} color="black" />
-          </Pressable>
-          {/* メモ入力 */}
-          <TextInput
-            placeholder="メモを入力"
-            value={memo}
-            onChangeText={onChangeMemo}
-            multiline
-            numberOfLines={4}
-            className="border border-gray-300 rounded p-2 w-full h-28 mb-4"
-          />
-          {/* 変更を反映 */}
-          <LoadingButton
-            label="変更を反映する"
-            loadingLabel="更新中..."
-            loading={updating}
-            onPress={onSubmit}
-            className={`rounded w-full p-4 mb-4 ${updating ? 'bg-gray-400' : 'bg-black'}`}
-          />
-        </View>
-      </View>
-    </Modal>
-  );
 }
 
 export default function CardDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const insets = useSafeAreaInsets();
   const [exchangeData, setExchangeData] = useState<CollectionItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -106,7 +57,7 @@ export default function CardDetail() {
         setExchangeData(targetExchange);
         setMemo(targetExchange.memo || "");
       } catch (err) {
-        console.error('Failed to fetch exchange detail:', err);
+        console.error('交換詳細の取得に失敗しました:', err);
         setError(getErrorMessage(err, 'データの取得に失敗しました'));
       } finally {
         setLoading(false);
@@ -132,7 +83,7 @@ export default function CardDetail() {
       setModalVisible(false);
       Alert.alert('成功', 'メモを更新しました。');
     } catch (err) {
-      console.error('Failed to update memo:', err);
+      console.error('メモの更新に失敗しました:', err);
       Alert.alert('エラー', 'メモの更新に失敗しました。もう一度お試しください。');
     } finally {
       setUpdating(false);
@@ -152,15 +103,11 @@ export default function CardDetail() {
           Alert.alert('削除完了', 'コレクションから削除しました。', [
             {
               text: 'OK',
-              onPress: () => {
-                router.back();
-                // コレクションページを更新
-                router.replace('/(tabs)/correction');
-              }
+              onPress: goBack
             }
           ]);
         } catch (err) {
-          console.error('Failed to delete exchange:', err);
+          console.error('交換の削除に失敗しました:', err);
           Alert.alert('エラー', '削除に失敗しました。もう一度お試しください。');
         } finally {
           setDeleting(false);
@@ -169,106 +116,141 @@ export default function CardDetail() {
     });
   };
 
-  // ローディング中の表示
-  if (loading) {
-    return (
-      <LoadingView
-        message="カード詳細を読み込み中..."
-        color="#3B82F6"
-        className="flex-1 items-center justify-center bg-gray-100"
-        textClassName="mt-4 text-gray-600"
-      />
-    );
-  }
+  const date = exchangeData && new Date(exchangeData.created_at);
+  const exchangeDate = date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString('ja-JP') : '交換日不明';
 
-  // エラー時の表示
-  if (error) {
-    return (
-      <View className="flex-1 items-center justify-center px-4 bg-gray-100">
-        <Text className="text-red-500 text-center mb-4">{error}</Text>
-        <Pressable
-          onPress={() => router.back()}
-          className="bg-blue-500 px-4 py-2 rounded"
-        >
-          <Text className="text-white">戻る</Text>
-        </Pressable>
-      </View>
-    );
-  }
+  const links = Array.isArray(exchangeData?.card.links) ? exchangeData.card.links : [];
 
-  // データが存在しない場合
-  if (!exchangeData) {
-    return (
-      <View className="flex-1 items-center justify-center bg-gray-100">
-        <Text className="text-gray-500 text-center">カード情報が見つかりません</Text>
-      </View>
-    );
-  }
+  const openMemo = () => {
+    setMemo(exchangeData?.memo ?? '');
+    setModalVisible(true);
+  };
 
-  const { card } = exchangeData;
+  const closeMemo = () => {
+    if (!updating) setModalVisible(false);
+  };
 
   return (
-    <View className="flex-1 items-center justify-center px-10" style={{ backgroundColor: APP_BACKGROUND_COLOR }}>
-      <Image
-        source={{ uri: apiClient.resolveCardImageUrl(card.image_url, card.image_key) }}
-        className="w-full border border-gray-300 mb-8"
-        style={{ aspectRatio: 1.5, height: 250 }}
-        resizeMode="cover"
-        onError={(error) => {
-          console.error("Image load error:", error.nativeEvent);
-          Alert.alert("画像エラー", "画像を読み込むことができませんでした。");
-        }}
-      />
-      <View className="bg-white p-6 rounded-lg w-full flex-col items-center shadow-gray-200 shadow-sm">
-        <Text className="text-2xl font-bold mb-4">{card.card_name}</Text>
-        {!!card.bio && (
-          <Text className="text-gray-600 text-sm mb-4 text-center">{card.bio}</Text>
-        )}
-        {/* 各種リンク */}
-        <LinkButtons links={card.links} />
-        {/* 交換場所 */}
-        {!!exchangeData.location_name && (
-          <Text className="text-gray-500 text-sm mb-2">
-            📍 {exchangeData.location_name}
-          </Text>
-        )}
-        {/* 交換日時 */}
-        <Text className="text-gray-500 text-sm mb-4">
-          📅 {new Date(exchangeData.created_at).toLocaleDateString('ja-JP')}
-        </Text>
-        {/* メモ */}
-        <Pressable onPress={() => setModalVisible(true)} className="border border-gray-300 p-4 rounded-lg w-full mb-4">
-          <View className="flex-row justify-between items-start">
-            <View className="flex-1">
-              {exchangeData.memo ? (
-                <Text className="font-semibold text-sm">{exchangeData.memo}</Text>
-              ) : (
-                <Text className="text-gray-400 text-sm">メモを追加...</Text>
-              )}
-            </View>
-            <MaterialIcons name="edit" size={24} color="gray" />
-          </View>
-        </Pressable>
-
-        {/* 削除ボタン */}
-        <LoadingButton
-          label="コレクションから削除"
-          loadingLabel="削除中..."
-          loading={deleting}
-          onPress={handleDeleteExchange}
-          className="bg-red-500 p-4 rounded-lg w-full"
-          style={{ opacity: deleting ? 0.6 : 1 }}
-        />
-        {modalVisible && (
-          <MemoEditModal
-            memo={memo}
-            onChangeMemo={setMemo}
-            updating={updating}
-            onSubmit={handleUpdateMemo}
-            onClose={() => setModalVisible(false)}
+    <GlassBackground>
+      <Stack.Screen options={{ headerShown: false }} />
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + spacing.sm }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.toolbar}>
+          <GlassIconButton
+            accessibilityLabel="アルバムに戻る"
+            icon={<Ionicons name="chevron-back" size={22} color={colors.text} />}
+            onPress={goBack}
           />
+        </View>
+        {loading || error || !exchangeData ? (
+          <View style={styles.hero}>
+            <CollectionState loading={loading} message={error ?? (loading ? '名刺を読み込み中…' : '名刺が見つかりません')} />
+          </View>
+        ) : (
+          <>
+            <View style={styles.hero}>
+              <CollectionCardImage card={exchangeData.card} />
+            </View>
+            <GlassSurface radius={radii.sheet} style={[styles.sheet, { paddingBottom: insets.bottom + spacing.lg }]}>
+              <View style={styles.identity}>
+                <View style={styles.nameBlock}>
+                  <Text accessibilityRole="header" style={styles.name}>{exchangeData.card.card_name}</Text>
+                  {!!exchangeData.card.bio && <Text style={styles.body}>{exchangeData.card.bio}</Text>}
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="メモを編集"
+                  style={({ pressed }) => [styles.edit, pressed && styles.pressed]}
+                  onPress={openMemo}
+                >
+                  <Ionicons name="create-outline" size={24} color={colors.white} />
+                </Pressable>
+              </View>
+              {links.length > 0 && (
+                <View style={styles.links}>
+                  {links.map((link, index) => (
+                    <Pressable
+                      accessibilityRole="link"
+                      key={index}
+                      onPress={() => {
+                        Linking.openURL(link.url).catch(() => Alert.alert('リンクを開けませんでした'));
+                      }}
+                    >
+                      <GlassSurface radius={radii.pill} style={styles.link}>
+                        <Ionicons name="link-outline" size={16} color={colors.text} />
+                        <Text style={styles.linkLabel}>{link.title}</Text>
+                      </GlassSurface>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+              <View style={styles.metadata}>
+                <View style={styles.metadataItem}>
+                  <Ionicons name="calendar-outline" size={18} color={colors.text} />
+                  <Text style={[styles.body, styles.metadataText]}>{exchangeDate}</Text>
+                </View>
+                <View style={styles.metadataItem}>
+                  <Ionicons name="location-outline" size={18} color={colors.text} />
+                  <Text style={[styles.body, styles.metadataText]}>{exchangeData.location_name || '場所未登録'}</Text>
+                </View>
+              </View>
+              <View style={styles.memo}>
+                <Text style={styles.linkLabel}>メモ</Text>
+                <Text style={styles.body}>{exchangeData.memo || 'メモはありません'}</Text>
+              </View>
+              <SecondaryButton label="コレクションから削除" loading={deleting} onPress={handleDeleteExchange} />
+            </GlassSurface>
+          </>
         )}
-      </View>
-    </View>
+      </ScrollView>
+      <Modal visible={modalVisible} transparent animationType="fade" onRequestClose={closeMemo}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.overlay}>
+          <GlassSurface style={styles.editor} accessibilityViewIsModal>
+            <GlassTextField
+              label="メモ"
+              placeholder="メモを入力"
+              value={memo}
+              onChangeText={setMemo}
+              multiline
+              editable={!updating}
+              style={styles.input}
+            />
+            <PrimaryButton label="保存" loading={updating} onPress={handleUpdateMemo} />
+            <SecondaryButton label="キャンセル" disabled={updating} onPress={closeMemo} />
+          </GlassSurface>
+        </KeyboardAvoidingView>
+      </Modal>
+    </GlassBackground>
   );
 }
+
+const styles = StyleSheet.create({
+  content: { flexGrow: 1 },
+  toolbar: { paddingHorizontal: spacing.md, alignItems: 'flex-start' },
+  hero: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.md },
+  sheet: {
+    flexGrow: 1, borderBottomLeftRadius: 0, borderBottomRightRadius: 0,
+    paddingTop: spacing.lg, paddingHorizontal: spacing.md, gap: spacing.md,
+  },
+  identity: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm },
+  nameBlock: { flex: 1, gap: spacing.xs },
+  name: { fontFamily: fonts.bold, fontSize: 36, color: colors.text },
+  body: { fontFamily: fonts.regular, fontSize: 15, color: colors.secondaryText, lineHeight: 24 },
+  edit: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.75 },
+  links: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  link: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
+  linkLabel: { fontFamily: fonts.bold, color: colors.text },
+  metadata: {
+    flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.sm,
+    borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.inactive,
+  },
+  metadataItem: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs },
+  metadataText: { flexShrink: 1 },
+  memo: { gap: spacing.xs },
+  overlay: { flex: 1, justifyContent: 'center', padding: spacing.md, backgroundColor: 'rgba(17,17,19,0.26)' },
+  editor: { width: '100%', maxWidth: 480, alignSelf: 'center', padding: spacing.md, gap: spacing.sm, backgroundColor: colors.background },
+  input: { minHeight: 112, paddingVertical: spacing.xs, textAlignVertical: 'top' },
+});

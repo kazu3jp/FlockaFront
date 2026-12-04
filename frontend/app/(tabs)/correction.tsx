@@ -1,95 +1,113 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
-import {
-  Dimensions,
-  NativeScrollEvent,
-  NativeSyntheticEvent,
-  RefreshControl,
-  ScrollView,
-  View,
-} from 'react-native';
-import { CollectionPage } from '@/components/collection/CollectionPage';
-import { CollectionEmptyView, CollectionErrorView } from '@/components/collection/CollectionStates';
-import { PageDots } from '@/components/collection/PageDots';
-import { LoadingView } from '@/components/layout/LoadingView';
-import { CARD_ASPECT_RATIO } from '@/constants/card';
-import { APP_BACKGROUND_COLOR, REFRESH_CONTROL_COLORS } from '@/constants/ui';
+import { RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { CollectionGridItem } from '@/components/collection/CollectionGridItem';
+import { CollectionState } from '@/components/collection/CollectionStates';
+import { GlassBackground, GlassIconButton, GlassTextField } from '@/components/glass';
+import { colors, fonts, spacing } from '@/constants/theme';
 import { useCollection } from '@/hooks/useCollection';
+import type { CollectionItem } from '@/utils/api';
 
-const { width: screenWidth } = Dimensions.get('window');
+function groupByMonth(collection: CollectionItem[], query: string) {
+  const months = new Map<string, CollectionItem[]>();
+  const ordered = collection
+    .filter(({ card }) => card.card_name.normalize('NFKC').toLowerCase().includes(query))
+    .map(item => ({ item, date: new Date(item.created_at) }))
+    .sort((a, b) => {
+      const aTime = a.date.getTime();
+      const bTime = b.date.getTime();
+      if (Number.isNaN(aTime)) return Number.isNaN(bTime) ? 0 : 1;
+      if (Number.isNaN(bTime)) return -1;
+      return bTime - aTime;
+    });
 
-// 2列 x 4行 = 8アイテム/ページ
-const PAGE_SIZE = 8;
-
-// アイテム幅を画面サイズに基づいて計算（余白考慮）
-const ITEM_MARGIN = 12;
-const ITEM_WIDTH = Math.floor(screenWidth / 2) - ITEM_MARGIN - 8;
-// 名刺の標準比率 (91mm x 55mm) に合わせた画像高さ
-const CARD_IMAGE_HEIGHT = Math.round(ITEM_WIDTH / CARD_ASPECT_RATIO);
-
-// ページごとに分割
-const paginate = <T,>(data: T[], pageSize: number): T[][] => {
-  const pages: T[][] = [];
-  for (let i = 0; i < data.length; i += pageSize) {
-    pages.push(data.slice(i, i + pageSize));
+  for (const { item, date } of ordered) {
+    const title = Number.isNaN(date.getTime()) ? '交換日不明' : `${date.getFullYear()}年${date.getMonth() + 1}月`;
+    const cards = months.get(title) ?? [];
+    cards.push(item);
+    months.set(title, cards);
   }
-  return pages;
-};
+
+  return Array.from(months, ([title, cards]) => ({
+    title,
+    data: Array.from({ length: Math.ceil(cards.length / 2) }, (_, index) => cards.slice(index * 2, index * 2 + 2)),
+  }));
+}
 
 export default function Collection() {
   const { collection, loading, refreshing, error, onRefresh, retry } = useCollection();
-  const [currentPage, setCurrentPage] = useState(0);
-
-  const pages = useMemo(() => paginate(collection, PAGE_SIZE), [collection]);
-
-  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const offsetX = event.nativeEvent.contentOffset.x;
-    setCurrentPage(Math.round(offsetX / screenWidth));
-  };
-
-  if (loading) {
-    return (
-      <LoadingView message="コレクションを読み込み中..." color="#3B82F6" textClassName="mt-4 text-gray-600" />
-    );
-  }
-
-  if (error) {
-    return <CollectionErrorView message={error} onRetry={retry} />;
-  }
-
-  const refreshControl = (
-    <RefreshControl refreshing={refreshing} onRefresh={onRefresh} {...REFRESH_CONTROL_COLORS} />
-  );
-
-  if (collection.length === 0) {
-    return <CollectionEmptyView refreshControl={refreshControl} />;
-  }
+  const { top } = useSafeAreaInsets();
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const query = search.trim().normalize('NFKC').toLowerCase();
+  const sections = useMemo(() => groupByMonth(collection, query), [collection, query]);
 
   return (
-    <View className="flex-1 items-center justify-center" style={{ backgroundColor: APP_BACKGROUND_COLOR }}>
-      {/* 横スクロールページャー */}
-      <ScrollView
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
-        style={{ flex: 1 }}
-        refreshControl={refreshControl}
-      >
-        {pages.map((page, pageIndex) => (
-          <CollectionPage
-            key={pageIndex}
-            items={page}
-            pageIndex={pageIndex}
-            pageSize={PAGE_SIZE}
-            pageWidth={screenWidth}
-            itemWidth={ITEM_WIDTH}
-            imageHeight={CARD_IMAGE_HEIGHT}
+    <GlassBackground style={{ paddingTop: top + spacing.sm }}>
+      <View style={styles.header}>
+        <View style={styles.heading}>
+          <Text accessibilityRole="header" style={styles.title}>アルバム</Text>
+          {!loading && !error && <Text style={styles.count}>{collection.length}枚</Text>}
+        </View>
+        <GlassIconButton
+          accessibilityLabel={searchOpen ? '検索を閉じる' : '名前で検索'}
+          icon={<Ionicons name={searchOpen ? 'close' : 'search-outline'} size={22} color={colors.text} />}
+          onPress={() => {
+            setSearchOpen(!searchOpen);
+            setSearch('');
+          }}
+        />
+      </View>
+      {searchOpen && (
+        <GlassTextField
+          label="名刺の名前"
+          placeholder="名前で検索"
+          value={search}
+          onChangeText={setSearch}
+          autoFocus
+          autoCorrect={false}
+          containerStyle={styles.search}
+        />
+      )}
+      <SectionList
+        sections={loading || error ? [] : sections}
+        keyExtractor={row => row[0].id}
+        stickySectionHeadersEnabled={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        contentContainerStyle={styles.list}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} colors={[colors.text]} />}
+        renderSectionHeader={({ section }) => (
+          <Text accessibilityRole="header" style={styles.month}>{section.title}</Text>
+        )}
+        renderItem={({ item: row }) => (
+          <View style={styles.row}>
+            {row.map(item => <CollectionGridItem key={item.id} item={item} />)}
+            {row.length === 1 && <View style={styles.emptyCell} />}
+          </View>
+        )}
+        ListEmptyComponent={
+          <CollectionState
+            loading={loading}
+            message={error ?? (loading ? 'アルバムを読み込み中…' : query ? '名前に一致する名刺はありません' : 'まだ交換した名刺はありません')}
+            onRetry={error && !loading ? retry : undefined}
           />
-        ))}
-      </ScrollView>
-
-      <PageDots count={pages.length} current={currentPage} />
-    </View>
+        }
+      />
+    </GlassBackground>
   );
 }
+
+const styles = StyleSheet.create({
+  header: { marginHorizontal: spacing.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  heading: { flexShrink: 1 },
+  title: { fontFamily: fonts.bold, fontSize: 28, color: colors.text },
+  count: { fontFamily: fonts.regular, fontSize: 13, color: colors.mutedText },
+  search: { marginHorizontal: spacing.md, marginTop: spacing.sm },
+  list: { paddingHorizontal: spacing.md, paddingBottom: spacing.md, flexGrow: 1 },
+  month: { marginTop: spacing.md, marginBottom: spacing.xs, fontFamily: fonts.bold, fontSize: 17, color: colors.text },
+  row: { flexDirection: 'row', gap: spacing.xs, marginBottom: spacing.xs },
+  emptyCell: { flex: 1 },
+});
