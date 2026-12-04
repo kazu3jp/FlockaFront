@@ -64,6 +64,9 @@ exchanges.get('/', authMiddleware, async (c) => {
         e.latitude,
         e.longitude,
         e.created_at,
+        e.my_card_id,
+        own.card_name as my_card_name,
+        own.image_key as my_card_image_key,
         c.id as card_id,
         c.card_name,
         c.bio,
@@ -73,12 +76,16 @@ exchanges.get('/', authMiddleware, async (c) => {
       FROM exchanges e
       JOIN cards c ON e.collected_card_id = c.id
       JOIN users u ON c.user_id = u.id
+      LEFT JOIN cards own ON own.id = e.my_card_id AND own.user_id = e.owner_user_id
       WHERE e.owner_user_id = ?
       ORDER BY e.created_at DESC
     `).bind(currentUser.userId).all();
 
     const collections = collectionsResult.results.map((row: any) => ({
       id: row.id,
+      my_card_id: row.my_card_id,
+      my_card_name: row.my_card_name,
+      my_card_image_url: cardImageUrl(row.my_card_image_key, c.req.url),
       card: {
         id: row.card_id,
         card_name: row.card_name,
@@ -120,7 +127,7 @@ exchanges.post('/', authMiddleware, async (c) => {
   try {
     const currentUser = getCurrentUser(c);
     const body: CreateExchangeRequest = await c.req.json();
-    const { collected_card_id, memo, location_name, latitude, longitude } = body;
+    const { collected_card_id, my_card_id, memo, location_name, latitude, longitude } = body;
 
     // バリデーション
     if (!collected_card_id) {
@@ -150,6 +157,15 @@ exchanges.post('/', authMiddleware, async (c) => {
       }, 400);
     }
 
+    if (my_card_id != null) {
+      const ownCard = typeof my_card_id === 'string' && await c.env.DB.prepare(
+        'SELECT id FROM cards WHERE id = ? AND user_id = ?'
+      ).bind(my_card_id, currentUser.userId).first();
+      if (!ownCard) {
+        return c.json({ success: false, error: 'Your card not found' }, 400);
+      }
+    }
+
     // 既にコレクションしている場合はエラー
     const existingExchange = await c.env.DB.prepare(
       'SELECT id FROM exchanges WHERE owner_user_id = ? AND collected_card_id = ?'
@@ -165,15 +181,16 @@ exchanges.post('/', authMiddleware, async (c) => {
     // 新しい交換レコードを作成
     const exchangeId = crypto.randomUUID();
     await c.env.DB.prepare(
-      'INSERT INTO exchanges (id, owner_user_id, collected_card_id, memo, location_name, latitude, longitude) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO exchanges (id, owner_user_id, collected_card_id, my_card_id, memo, location_name, latitude, longitude) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
     ).bind(
       exchangeId,
       currentUser.userId,
       collected_card_id,
-      memo,
-      location_name,
-      latitude,
-      longitude
+      my_card_id ?? null,
+      memo ?? null,
+      location_name ?? null,
+      latitude ?? null,
+      longitude ?? null
     ).run();
 
     return c.json({
@@ -276,6 +293,9 @@ const getExchange: Handler<HonoEnv, '/:id'> = async (c) => {
         e.latitude,
         e.longitude,
         e.created_at,
+        e.my_card_id,
+        own.card_name as my_card_name,
+        own.image_key as my_card_image_key,
         c.id as card_id,
         c.card_name,
         c.bio,
@@ -285,6 +305,7 @@ const getExchange: Handler<HonoEnv, '/:id'> = async (c) => {
       FROM exchanges e
       JOIN cards c ON e.collected_card_id = c.id
       JOIN users u ON c.user_id = u.id
+      LEFT JOIN cards own ON own.id = e.my_card_id AND own.user_id = e.owner_user_id
       WHERE e.id = ? AND e.owner_user_id = ?
     `).bind(exchangeId, currentUser.userId).first();
 
@@ -298,6 +319,9 @@ const getExchange: Handler<HonoEnv, '/:id'> = async (c) => {
     const row = exchangeResult as any;
     const exchange = {
       id: row.id,
+      my_card_id: row.my_card_id,
+      my_card_name: row.my_card_name,
+      my_card_image_url: cardImageUrl(row.my_card_image_key, c.req.url),
       card: {
         id: row.card_id,
         card_name: row.card_name,
@@ -617,11 +641,12 @@ exchanges.post('/qr', authMiddleware, async (c) => {
     // 1. 読み取り者 -> QR生成者のカードをコレクション
     if (!existingMyCollection) {
       const result1 = await c.env.DB.prepare(
-        'INSERT INTO exchanges (id, owner_user_id, collected_card_id, memo, location_name, latitude, longitude) VALUES (?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO exchanges (id, owner_user_id, collected_card_id, my_card_id, memo, location_name, latitude, longitude) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
       ).bind(
         exchangeId1,
         currentUser.userId,
         otherCard.id,
+        myCard.id,
         memo || `QR交換: ${otherCard.card_name}`,
         location_name || null,
         latitude || null,
@@ -633,11 +658,12 @@ exchanges.post('/qr', authMiddleware, async (c) => {
     // 2. QR生成者 -> 読み取り者のカードをコレクション
     if (!existingOtherCollection) {
       const result2 = await c.env.DB.prepare(
-        'INSERT INTO exchanges (id, owner_user_id, collected_card_id, memo, location_name, latitude, longitude) VALUES (?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO exchanges (id, owner_user_id, collected_card_id, my_card_id, memo, location_name, latitude, longitude) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
       ).bind(
         exchangeId2,
         otherCard.user_id,
         myCard.id,
+        otherCard.id,
         `QR交換: ${currentUser.userId}から`,
         location_name || null,
         latitude || null,

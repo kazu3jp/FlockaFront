@@ -68,6 +68,7 @@ export interface UpdateCardRequest {
 }
 
 export interface CreateExchangeRequest {
+  my_card_id?: string | null;
   collected_card_id: string;
   memo?: string;
   location_name?: string;

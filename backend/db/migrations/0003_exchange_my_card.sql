@@ -1,0 +1,1 @@
+ALTER TABLE exchanges ADD COLUMN my_card_id TEXT REFERENCES cards(id) ON DELETE SET NULL;

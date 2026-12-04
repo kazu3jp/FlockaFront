@@ -1,19 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
-import { RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CollectionGridItem } from '@/components/collection/CollectionGridItem';
 import { CollectionState } from '@/components/collection/CollectionStates';
-import { GlassBackground, GlassIconButton, GlassTextField } from '@/components/glass';
-import { colors, fonts, spacing } from '@/constants/theme';
+import { ExchangeCardThumbnail } from '@/components/collection/ExchangeCardThumbnail';
+import { GlassBackground, GlassIconButton, GlassSurface, GlassTextField } from '@/components/glass';
+import { colors, fonts, radii, spacing } from '@/constants/theme';
 import { useCollection } from '@/hooks/useCollection';
+import { useMyCards } from '@/hooks/useMyCards';
 import type { CollectionItem } from '@/utils/api';
 
-function groupByMonth(collection: CollectionItem[], query: string) {
+function groupByMonth(collection: CollectionItem[]) {
   const months = new Map<string, CollectionItem[]>();
   const ordered = collection
-    .filter(({ card }) => card.card_name.normalize('NFKC').toLowerCase().includes(query))
     .map(item => ({ item, date: new Date(item.created_at) }))
     .sort((a, b) => {
       const aTime = a.date.getTime();
@@ -38,18 +39,26 @@ function groupByMonth(collection: CollectionItem[], query: string) {
 
 export default function Collection() {
   const { collection, loading, refreshing, error, onRefresh, retry } = useCollection();
+  const { cards, onRefresh: refreshMyCards } = useMyCards();
+  const [filterId, setFilterId] = useState<string | null>(null);
   const { top } = useSafeAreaInsets();
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState('');
   const query = search.trim().normalize('NFKC').toLowerCase();
-  const sections = useMemo(() => groupByMonth(collection, query), [collection, query]);
+  const selectedId = cards.some(card => card.id === filterId) ? filterId : null;
+  const filtered = useMemo(() => collection.filter(item =>
+    (selectedId === null || item.my_card_id === selectedId) &&
+    item.card.card_name.normalize('NFKC').toLowerCase().includes(query)
+  ), [collection, selectedId, query]);
+  const sections = useMemo(() => groupByMonth(filtered), [filtered]);
+  const filters = [{ id: null, card_name: 'すべて', image_url: undefined, image_key: undefined }, ...cards];
 
   return (
     <GlassBackground style={{ paddingTop: top + spacing.sm }}>
       <View style={styles.header}>
         <View style={styles.heading}>
           <Text accessibilityRole="header" style={styles.title}>アルバム</Text>
-          {!loading && !error && <Text style={styles.count}>{collection.length}枚</Text>}
+          {!loading && !error && <Text style={styles.count}>{filtered.length}枚</Text>}
         </View>
         <GlassIconButton
           accessibilityLabel={searchOpen ? '検索を閉じる' : '名前で検索'}
@@ -60,6 +69,25 @@ export default function Collection() {
           }}
         />
       </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filters} contentContainerStyle={styles.filterContent}>
+        {filters.map(card => {
+          const selected = selectedId === card.id;
+          const Surface = selected ? View : GlassSurface;
+          return (
+            <Pressable
+              key={card.id ?? 'all'}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              onPress={() => setFilterId(card.id)}
+            >
+              <Surface style={[styles.filter, selected && styles.activeFilter]}>
+                {card.id !== null && <ExchangeCardThumbnail imageUrl={card.image_url} imageKey={card.image_key} />}
+                <Text numberOfLines={1} style={[styles.filterName, selected && styles.activeFilterName]}>{card.card_name}</Text>
+              </Surface>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
       {searchOpen && (
         <GlassTextField
           label="名刺の名前"
@@ -78,20 +106,23 @@ export default function Collection() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={styles.list}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text} colors={[colors.text]} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => {
+          void onRefresh();
+          void refreshMyCards();
+        }} tintColor={colors.text} colors={[colors.text]} />}
         renderSectionHeader={({ section }) => (
           <Text accessibilityRole="header" style={styles.month}>{section.title}</Text>
         )}
         renderItem={({ item: row }) => (
           <View style={styles.row}>
-            {row.map(item => <CollectionGridItem key={item.id} item={item} />)}
+            {row.map(item => <CollectionGridItem key={item.id} item={item} showExchangeCard={selectedId === null} />)}
             {row.length === 1 && <View style={styles.emptyCell} />}
           </View>
         )}
         ListEmptyComponent={
           <CollectionState
             loading={loading}
-            message={error ?? (loading ? 'アルバムを読み込み中…' : query ? '名前に一致する名刺はありません' : 'まだ交換した名刺はありません')}
+            message={error ?? (loading ? 'アルバムを読み込み中…' : query ? '名前に一致する名刺はありません' : selectedId ? 'この名刺で交換した名刺はありません' : 'まだ交換した名刺はありません')}
             onRetry={error && !loading ? retry : undefined}
           />
         }
@@ -105,6 +136,12 @@ const styles = StyleSheet.create({
   heading: { flexShrink: 1 },
   title: { fontFamily: fonts.bold, fontSize: 28, color: colors.text },
   count: { fontFamily: fonts.regular, fontSize: 13, color: colors.mutedText },
+  filters: { flexGrow: 0, marginTop: spacing.sm },
+  filterContent: { paddingHorizontal: spacing.md, gap: 6 },
+  filter: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 34, borderRadius: radii.pill },
+  activeFilter: { backgroundColor: colors.text, borderColor: colors.text, borderWidth: 1 },
+  filterName: { maxWidth: 128, fontFamily: fonts.bold, color: colors.text, fontSize: 13 },
+  activeFilterName: { color: colors.white },
   search: { marginHorizontal: spacing.md, marginTop: spacing.sm },
   list: { paddingHorizontal: spacing.md, paddingBottom: spacing.md, flexGrow: 1 },
   month: { marginTop: spacing.md, marginBottom: spacing.xs, fontFamily: fonts.bold, fontSize: 17, color: colors.text },

@@ -11,6 +11,7 @@ const config = unstable_readConfig({
   config: fileURLToPath(new URL('../wrangler.local.jsonc', import.meta.url)),
 });
 const user = { id: 'legacy-user', email: 'legacy@example.com', password: 'test-password' };
+const scanner = { id: 'qr-scanner', email: 'scanner@example.com', password: 'scanner-password' };
 const baseUrl = config.vars.BETTER_AUTH_URL;
 const sender = 'Flocka <auth@example.com>';
 const worker = new Miniflare(convertV4MiniflareOptions({
@@ -84,6 +85,13 @@ before(async () => {
   await db.prepare('INSERT INTO exchanges (id, owner_user_id, collected_card_id) VALUES (?, ?, ?)')
     .bind('legacy-exchange', user.id, 'legacy-card').run();
   await applyMigration(db, '0002_better_auth.sql');
+  await applyMigration(db, '0003_exchange_my_card.sql');
+  await db.prepare("INSERT INTO users (id, email, name, email_verified, updated_at) VALUES (?, ?, '', 1, CURRENT_TIMESTAMP)")
+    .bind(scanner.id, scanner.email).run();
+  await db.prepare(`
+    INSERT INTO auth_accounts (id, accountId, providerId, userId, password, createdAt, updatedAt)
+    VALUES (?, ?, 'credential', ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+  `).bind(scanner.id, scanner.id, scanner.id, bcrypt.hashSync(scanner.password, 4)).run();
   const r2 = await worker.getR2Bucket('R2');
   await r2.put('cards/legacy-user/image.png', 'legacy image data', { httpMetadata: { contentType: 'image/png' } });
 });
@@ -133,6 +141,9 @@ test('migration retains the legacy password, user ID, card and R2 image', async 
   const exchange = await request('/exchanges/legacy-exchange', { headers });
   assert.equal(exchange.status, 200);
   const { data } = await exchange.json();
+  assert.equal(data.my_card_id, null);
+  assert.equal(data.my_card_name, null);
+  assert.equal(data.my_card_image_url, null);
   assert.equal(new URL(data.card.image_url).pathname, '/cards/image/cards/legacy-user/image.png');
   const logs = await request('/exchanges/qr-logs', { headers });
   assert.equal(logs.status, 200);
@@ -158,6 +169,65 @@ test('card image uploads use the same R2 binding as downloads', async () => {
   assert.equal(image.status, 200);
   assert.equal(image.headers.get('content-type'), 'image/png');
   assert.equal(await image.text(), 'uploaded bytes');
+});
+
+test('QR exchanges record each owner’s own card and clear the reference when it is deleted', async () => {
+  const db = await worker.getD1Database('DB');
+  await db.prepare('INSERT INTO cards (id, user_id, card_name) VALUES (?, ?, ?)')
+    .bind('scanner-card', scanner.id, 'Photography').run();
+
+  const ownerHeaders = authorization((await login(user.email, user.password)).token);
+  const scannerHeaders = authorization((await login(scanner.email, scanner.password)).token);
+  const invalid = await post('/exchanges', { collected_card_id: 'legacy-card', my_card_id: 'legacy-card' }, scannerHeaders);
+  assert.equal(invalid.status, 400);
+
+  const qr = await post('/exchanges/qr/generate', { cardId: 'legacy-card' }, ownerHeaders);
+  const qrBody = await qr.json();
+  assert.equal(qr.status, 200, JSON.stringify(qrBody));
+  const result = await post('/exchanges/qr', { qrData: qrBody.data.qrData, myCardId: 'scanner-card' }, scannerHeaders);
+  assert.equal(result.status, 200, await result.text());
+
+  for (const [headers, collectedId, ownId, ownName] of [
+    [scannerHeaders, 'legacy-card', 'scanner-card', 'Photography'],
+    [ownerHeaders, 'scanner-card', 'legacy-card', 'Legacy card'],
+  ]) {
+    const list = await request('/exchanges', { headers });
+    assert.equal(list.status, 200);
+    const { data } = await list.json();
+    const item = data.collections.find(exchange => exchange.card.id === collectedId);
+    assert.equal(item.my_card_id, ownId);
+    assert.equal(item.my_card_name, ownName);
+    const detail = await request(`/exchanges/${item.id}`, { headers });
+    assert.equal(detail.status, 200);
+    assert.equal((await detail.json()).data.my_card_id, ownId);
+    if (ownId === 'legacy-card') {
+      assert.equal(new URL(item.my_card_image_url).pathname, '/cards/image/cards/legacy-user/image.png');
+    }
+  }
+
+  await db.prepare('DELETE FROM cards WHERE id = ?').bind('scanner-card').run();
+  const list = await request('/exchanges', { headers: scannerHeaders });
+  const { data } = await list.json();
+  assert.equal(data.collections[0].card.id, 'legacy-card');
+  assert.equal(data.collections[0].my_card_id, null);
+});
+
+test('direct collection saves the caller’s own card when provided', async () => {
+  const db = await worker.getD1Database('DB');
+  const headers = authorization((await login(scanner.email, scanner.password)).token);
+  await db.batch([
+    db.prepare('INSERT INTO cards (id, user_id, card_name) VALUES (?, ?, ?)').bind('direct-own', scanner.id, 'Design'),
+    db.prepare('INSERT INTO cards (id, user_id, card_name) VALUES (?, ?, ?)').bind('direct-target', user.id, 'Target'),
+    db.prepare('INSERT INTO cards (id, user_id, card_name) VALUES (?, ?, ?)').bind('direct-unknown', user.id, 'Shared'),
+  ]);
+  for (const [collectedId, myCardId] of [['direct-target', 'direct-own'], ['direct-unknown', undefined]]) {
+    const response = await post('/exchanges', { collected_card_id: collectedId, my_card_id: myCardId }, headers);
+    const body = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(body));
+    const detail = await request(`/exchanges/${body.data.exchangeId}`, { headers });
+    assert.equal(detail.status, 200);
+    assert.equal((await detail.json()).data.my_card_id, myCardId ?? null);
+  }
 });
 
 test('share and exchange links use the configured public origin', async () => {
