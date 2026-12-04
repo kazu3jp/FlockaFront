@@ -3,11 +3,12 @@ import { CardPhoto } from '@/components/card/CardPhoto';
 import { GlassSurface, PrimaryButton } from '@/components/glass';
 import { colors, fonts, radii, spacing } from '@/constants/theme';
 import { apiClient, type CardLink } from '@/utils/api';
-import { getErrorMessage } from '@/utils/errors';
+import { useCardDraft } from '@/components/card/useCardDraft';
+import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Alert, Platform, Text, View } from 'react-native';
 
 function readLinks(value?: string): CardLink[] {
   try {
@@ -26,19 +27,35 @@ export default function CardReview() {
     bio?: string;
     links?: string;
   }>();
-  const [creating, setCreating] = useState(false);
+  const { ready, clear } = useCardDraft();
+  const submitting = useRef(false);
+  const uploaded = useRef<string | null>(null);
+  const [phase, setPhase] = useState<'upload' | 'save' | null>(null);
+  const [error, setError] = useState('');
+  const creating = phase !== null;
   const links = readLinks(linkParam);
 
   const createCard = async () => {
-    if (creating || !imageUri || !name?.trim()) return;
-    setCreating(true);
+    if (submitting.current || !ready || !imageUri || !name?.trim()) return;
+    submitting.current = true;
+    setError('');
+    setPhase(uploaded.current ? 'save' : 'upload');
     try {
-      const { imageKey } = await apiClient.uploadImage(imageUri);
-      await apiClient.createCard({ card_name: name.trim(), bio: bio?.trim() || '', image_key: imageKey, links });
-      router.dismissTo('/(tabs)/my-page');
-    } catch (error) {
-      Alert.alert('エラー', getErrorMessage(error, '名刺の作成に失敗しました。もう一度お試しください。'));
-      setCreating(false);
+      uploaded.current ??= (await apiClient.uploadImage(imageUri)).imageKey;
+      setPhase('save');
+      const card = await apiClient.createCard({ card_name: name.trim(), bio: bio?.trim() || '', image_key: uploaded.current, links });
+      try {
+        await clear();
+      } catch {
+        Alert.alert('名刺は作成されましたが、端末の下書きを消去できませんでした。');
+      }
+      if (Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      router.dismissTo({ pathname: '/(tabs)/home', params: { createdCardId: card.id } });
+    } catch {
+      setError(uploaded.current ? '名刺を保存できませんでした。通信を確認して再試行してください。'
+        : '写真を送信できませんでした。通信を確認して再試行してください。');
+      setPhase(null);
+      submitting.current = false;
     }
   };
 
@@ -47,7 +64,10 @@ export default function CardReview() {
       step={3}
       title="確認"
       busy={creating}
-      footer={<PrimaryButton label="作成する" loading={creating} disabled={!imageUri || !name?.trim()} onPress={createCard} />}>
+      footer={<PrimaryButton label={error ? "再試行" : "作成する"} loading={creating} disabled={!ready || !imageUri || !name?.trim()} onPress={createCard} />}>
+      {(phase || error) && <Text accessibilityLiveRegion="polite" style={{ color: colors.text }}>
+        {phase === 'upload' ? '1/2 写真を送信中…' : phase === 'save' ? '2/2 名刺を保存中…' : error}
+      </Text>}
       <CardPhoto uri={imageUri} />
       <GlassSurface radius={radii.sheet} style={{ padding: spacing.md, gap: spacing.sm }}>
         <Text style={{ color: colors.text, fontFamily: fonts.bold, fontSize: 36 }}>{name}</Text>

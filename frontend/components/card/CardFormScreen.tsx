@@ -1,9 +1,9 @@
 import { GlassBackground, GlassIconButton, StepDots } from '@/components/glass';
 import { colors, fonts, spacing } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
-import { router, Stack } from 'expo-router';
-import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { router, Stack, useFocusEffect } from 'expo-router';
+import { useCallback, type ReactNode } from 'react';
+import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export function CardFormScreen({ title, step, thumbnail, children, footer, busy }: {
@@ -14,6 +14,12 @@ export function CardFormScreen({ title, step, thumbnail, children, footer, busy 
   footer?: ReactNode;
   busy?: boolean;
 }) {
+  useFocusEffect(useCallback(() => {
+    if (!busy || Platform.OS !== 'android') return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => subscription.remove();
+  }, [busy]));
+
   return (
     <GlassBackground>
       <Stack.Screen options={{ headerShown: false, gestureEnabled: !busy }} />

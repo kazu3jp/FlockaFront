@@ -1,6 +1,6 @@
 import { CardFormScreen } from '@/components/card/CardFormScreen';
 import { CardPhoto } from '@/components/card/CardPhoto';
-import { createEmptyLink, isCompleteLink, removeLinkAt, updateLinkAt } from '@/components/card/cardLinks';
+import { createEmptyLink, hasUrlBody, isCompleteLink, removeLinkAt, updateLinkAt, withUrlScheme } from '@/components/card/cardLinks';
 import { pickCardImage } from '@/components/card/pickCardImage';
 import { GlassIconButton, GlassSurface, GlassTextField, PrimaryButton, SecondaryButton } from '@/components/glass';
 import { colors, fonts } from '@/constants/theme';
@@ -8,8 +8,9 @@ import { alertAndGoBack, confirmAlert } from '@/utils/alert';
 import { apiClient, type Card, type CardLink } from '@/utils/api';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Text, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Platform, Text, View, type TextInput } from 'react-native';
 
 export default function EditCard() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -21,6 +22,15 @@ export default function EditCard() {
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  const operation = useRef(false);
+  const bioInput = useRef<TextInput>(null);
+  const [uploading, setUploading] = useState(false);
+  const invalidLink = links.some((link) => link.url.trim() && !hasUrlBody(withUrlScheme(link.url)));
+  const finish = () => {
+    if (Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    router.back();
+  };
 
   // カードデータを取得
   useEffect(() => {
@@ -67,20 +77,23 @@ export default function EditCard() {
 
   // カード更新
   const handleUpdateCard = async () => {
-    if (updating || deleting) return;
+    if (operation.current || invalidLink) return;
     if (!card || !cardName.trim()) {
       Alert.alert('エラー', 'カード名は必須です。');
       return;
     }
 
+    operation.current = true;
     try {
       setUpdating(true);
 
       // 画像をアップロード（新しい画像が選択された場合）
       let imageKey = card.image_key;
       if (selectedImage) {
+        setUploading(true);
         const uploadResult = await apiClient.uploadImage(selectedImage);
         imageKey = uploadResult.imageKey;
+        setUploading(false);
       }
 
       // カード情報を更新
@@ -88,38 +101,39 @@ export default function EditCard() {
         card_name: cardName,
         bio,
         image_key: imageKey,
-        links: links.filter(isCompleteLink),
+        links: links.filter(isCompleteLink).map((link) => ({ title: link.title.trim(), url: withUrlScheme(link.url) })),
       });
 
-      Alert.alert('成功', 'カード情報を更新しました。', [
-        { text: 'OK', onPress: () => router.back() }
-      ]);
+      finish();
     } catch (error) {
       console.error('Failed to update card:', error);
-      Alert.alert('エラー', 'カード情報の更新に失敗しました。');
+      Alert.alert('名刺を保存できませんでした。通信を確認して、もう一度保存してください。');
     } finally {
+      operation.current = false;
+      setUploading(false);
       setUpdating(false);
     }
   };
 
   // カード削除
   const handleDeleteCard = () => {
-    if (!card || updating || deleting) return;
+    if (!card || operation.current) return;
     confirmAlert({
       title: 'カード削除',
       message: 'このカードを削除しますか？この操作は取り消せません。',
       confirmText: '削除',
       onConfirm: async () => {
+        if (operation.current) return;
+        operation.current = true;
         try {
           setDeleting(true);
           await apiClient.deleteCard(card.id);
-          Alert.alert('成功', 'カードを削除しました。', [
-            { text: 'OK', onPress: () => router.back() }
-          ]);
+          finish();
         } catch (error) {
           console.error('Failed to delete card:', error);
-          Alert.alert('エラー', 'カードの削除に失敗しました。');
+          Alert.alert('名刺を削除できませんでした。通信を確認して、もう一度お試しください。');
         } finally {
+          operation.current = false;
           setDeleting(false);
         }
       },
@@ -143,15 +157,17 @@ export default function EditCard() {
       busy={busy}
       footer={
         <View style={{ gap: 12 }}>
-          <PrimaryButton label="保存する" loading={updating} disabled={deleting || !cardName.trim()} onPress={handleUpdateCard} />
+          <PrimaryButton label={uploading ? "写真を送信中…" : updating ? "名刺を保存中…" : "保存する"} loading={updating} disabled={deleting || !cardName.trim() || invalidLink} onPress={handleUpdateCard} />
           <SecondaryButton label="名刺を削除" loading={deleting} disabled={updating} onPress={handleDeleteCard} />
         </View>
       }>
       <CardPhoto uri={imageUri} />
       <SecondaryButton label="画像を変更" disabled={busy} onPress={pickImage} />
-      <GlassTextField label="名前（必須）" value={cardName} onChangeText={setCardName} maxLength={50} editable={!busy} />
+      <GlassTextField label="名前（必須）" value={cardName} onChangeText={setCardName} maxLength={50} editable={!busy}
+        returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => bioInput.current?.focus()} />
       <GlassTextField
         label={`ひとこと（${bio.length}/200）`}
+        {...{ ref: bioInput }}
         value={bio}
         onChangeText={setBio}
         multiline
@@ -185,7 +201,14 @@ export default function EditCard() {
             keyboardType="url"
             autoCapitalize="none"
             onChangeText={(value) => setLinks((previous) => updateLinkAt(previous, index, 'url', value))}
+            onBlur={() => {
+              const url = withUrlScheme(link.url);
+              if (hasUrlBody(url)) setLinks((previous) => updateLinkAt(previous, index, 'url', url));
+            }}
           />
+          {!!link.url.trim() && !hasUrlBody(withUrlScheme(link.url)) && (
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.text }}>有効なURLを入力してください</Text>
+          )}
         </GlassSurface>
       ))}
       <SecondaryButton

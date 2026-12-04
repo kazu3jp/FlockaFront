@@ -5,34 +5,31 @@ import { GlassIconButton, GlassSurface, GlassTextField, PrimaryButton, Secondary
 import { colors, fonts } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Text, View } from 'react-native';
-import type { CardLink } from '@/utils/api';
+import { useCardDraft } from '@/components/card/useCardDraft';
+import { useRef } from 'react';
+import { Text, View, type TextInput } from 'react-native';
 
 export default function InputLinks() {
   const { imageUri, name, bio } = useInputLinksParams();
-  const [links, setLinks] = useState<CardLink[]>([]);
-  const [title, setTitle] = useState('');
-  const [url, setUrl] = useState('');
+  const { draft: { links, title, url }, ready, update } = useCardDraft();
+  const urlInput = useRef<TextInput>(null);
   const isFull = links.length >= MAX_CARD_LINKS;
   const hasDraft = Boolean(title.trim() || url.trim());
-  const canAdd = Boolean(title.trim() && url.trim());
+  const validUrl = hasUrlBody(withUrlScheme(url));
+  const canAdd = Boolean(title.trim() && validUrl);
+  const error = url.trim() && !validUrl ? '有効なURLを入力してください' : hasDraft && !title.trim()
+    ? 'リンク名を入力してください' : hasDraft && !url.trim() ? 'URLを入力してください' : '';
 
   const readLink = () => {
     const finalUrl = withUrlScheme(url.trim());
-    if (!canAdd || !hasUrlBody(finalUrl)) {
-      Alert.alert('リンクを確認してください', 'リンク名と有効なURLを入力してください。');
-      return null;
-    }
+    if (!canAdd) return null;
     return { title: title.trim(), url: finalUrl };
   };
 
   const addLink = () => {
     const link = readLink();
     if (!link || isFull) return;
-    setLinks([...links, link]);
-    setTitle('');
-    setUrl('');
+    void update({ links: [...links, link], title: '', url: '' });
   };
 
   const review = () => {
@@ -48,7 +45,7 @@ export default function InputLinks() {
     <CardFormScreen
       title="リンク"
       step={2}
-      footer={<PrimaryButton label="確認へ" disabled={!imageUri || !name?.trim()} onPress={review} />}>
+      footer={<PrimaryButton label="確認へ" disabled={!ready || !imageUri || !name?.trim() || Boolean(error)} onPress={review} />}>
       <Text style={{ color: colors.secondaryText, fontFamily: fonts.regular }}>
         任意・最大{MAX_CARD_LINKS}件（{links.length}/{MAX_CARD_LINKS}）
       </Text>
@@ -61,22 +58,28 @@ export default function InputLinks() {
           <GlassIconButton
             accessibilityLabel={`${link.title}を外す`}
             icon={<Ionicons name="close" size={18} color={colors.text} />}
-            onPress={() => setLinks(removeLinkAt(links, index))}
+            onPress={() => update({ links: removeLinkAt(links, index) })}
           />
         </GlassSurface>
       ))}
       {!isFull && (
         <View style={{ gap: 16 }}>
-          <GlassTextField label="リンク名" value={title} onChangeText={setTitle} placeholder="Instagram" />
+          <GlassTextField label="リンク名" value={title} editable={ready} onChangeText={(title) => void update({ title })} placeholder="Instagram"
+            returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => urlInput.current?.focus()} />
           <GlassTextField
             label="URL"
             value={url}
-            onChangeText={(text) => setUrl(normalizeLinkInput(text))}
+            {...{ ref: urlInput }}
+            editable={ready}
+            onChangeText={(text) => void update({ url: normalizeLinkInput(text) })}
+            onBlur={() => { if (validUrl) void update({ url: withUrlScheme(url) }); }}
+            returnKeyType="done"
             placeholder="https://"
             keyboardType="url"
             autoCapitalize="none"
           />
-          <SecondaryButton label="＋ リンクを追加" disabled={!canAdd} onPress={addLink} />
+          {!!error && <Text accessibilityLiveRegion="polite" style={{ color: colors.text }}>{error}</Text>}
+          <SecondaryButton label="＋ リンクを追加" disabled={!ready || !canAdd} onPress={addLink} />
         </View>
       )}
     </CardFormScreen>
