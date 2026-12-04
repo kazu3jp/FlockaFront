@@ -1,12 +1,11 @@
-import { AuthCardButton, AuthCardLinkButton } from '@/components/form/AuthCardButton';
-import { AuthCardInput } from '@/components/form/AuthCardInput';
+import { GlassTextField, PrimaryButton } from '@/components/glass';
 import { AuthCardLayout } from '@/components/layout/AuthCardLayout';
+import { Alert } from 'react-native';
 import { showInputError } from '@/utils/alert';
 import { apiClient } from '@/utils/api';
 import { isValidEmail } from '@/utils/validation';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert } from 'react-native';
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState('');
@@ -36,17 +35,20 @@ export default function ForgotPassword() {
   return (
     <AuthCardLayout
       title="パスワードをリセットする"
-      subtitle="登録済みメールアドレスを入力してください。リセット用のメールを送信します。"
+      subtitle="登録済みのメールアドレスにリセット用のメールを送信します。"
+      onBack={() => router.replace('/sign-in')}
+      footer={<PrimaryButton label="リセットメールを送信する" onPress={handleRequest} loading={loading} />}
     >
-      <AuthCardInput
+      <GlassTextField
+        label="メールアドレス"
         placeholder="sample@example.com"
         value={email}
         onChangeText={setEmail}
         autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="email"
         keyboardType="email-address"
       />
-      <AuthCardButton title="リセットメールを送信する" onPress={handleRequest} loading={loading} />
-      <AuthCardLinkButton title="ログインへ戻る" onPress={() => router.replace('/sign-in')} />
     </AuthCardLayout>
   );
 }

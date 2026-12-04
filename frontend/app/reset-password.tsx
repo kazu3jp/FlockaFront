@@ -1,12 +1,11 @@
-import { AuthCardButton, AuthCardLinkButton } from '@/components/form/AuthCardButton';
-import { AuthCardInput } from '@/components/form/AuthCardInput';
+import { GlassTextField, PrimaryButton } from '@/components/glass';
 import { AuthCardLayout } from '@/components/layout/AuthCardLayout';
+import { Alert } from 'react-native';
 import { showInputError } from '@/utils/alert';
 import { apiClient } from '@/utils/api';
 import { isPasswordLongEnough } from '@/utils/validation';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert } from 'react-native';
 
 export default function ResetPassword() {
   const params = useLocalSearchParams<{ token?: string | string[] }>();
@@ -49,27 +48,35 @@ export default function ResetPassword() {
     <AuthCardLayout
       title="パスワードを再設定する"
       subtitle="メールに記載されたトークンと新しいパスワードを入力してください。"
+      onBack={() => router.replace('/sign-in')}
+      footer={<PrimaryButton label="パスワードを更新する" onPress={handleReset} loading={loading} />}
     >
-      <AuthCardInput
-        placeholder="メールのトークン"
+      <GlassTextField
+        label="メールのトークン"
         value={token}
         onChangeText={setToken}
         autoCapitalize="none"
+        autoCorrect={false}
       />
-      <AuthCardInput
-        placeholder="新しいパスワード (8文字以上)"
+      <GlassTextField
+        label="新しいパスワード"
+        placeholder="8文字以上"
         value={password}
         onChangeText={setPassword}
-        secureTextEntry
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="new-password"
+        password
       />
-      <AuthCardInput
-        placeholder="確認のため再入力"
+      <GlassTextField
+        label="新しいパスワード（確認）"
         value={confirm}
         onChangeText={setConfirm}
-        secureTextEntry
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="new-password"
+        password
       />
-      <AuthCardButton title="パスワードを更新する" onPress={handleReset} loading={loading} />
-      <AuthCardLinkButton title="ログインへ戻る" onPress={() => router.replace('/sign-in')} />
     </AuthCardLayout>
   );
 }

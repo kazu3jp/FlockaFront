@@ -1,11 +1,11 @@
-import { AuthCardButton, AuthCardLinkButton } from '@/components/form/AuthCardButton';
+import { PrimaryButton, SecondaryButton } from '@/components/glass';
 import { AuthCardLayout } from '@/components/layout/AuthCardLayout';
+import { Alert } from 'react-native';
 import { useAuth } from '@/contexts/AuthContext';
 import { confirmAlert } from '@/utils/alert';
 import { apiClient } from '@/utils/api';
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Alert } from "react-native";
 
 /** 認証メールを再送できるようになるまでの秒数 */
 const COOLDOWN_SECONDS = 60;
@@ -69,21 +69,23 @@ export default function SignUpAuth() {
   };
 
   return (
-    <AuthCardLayout title="メール認証を完了してください" subtitle={email ?? '—'} subtitleMarginBottom={20}>
-      <AuthCardButton
-        title={cooldownSeconds > 0 ? `再送まで待つ（${cooldownSeconds}s）` : '認証メールを再送する'}
-        onPress={handleResend}
-        loading={loading}
-        disabled={cooldownSeconds > 0}
-        marginBottom={12}
-      />
-      <AuthCardButton
-        title="別のメールで登録し直す（ログアウト）"
-        onPress={handleLogoutAndSignup}
-        loading={loggingOut}
-        variant="outline"
-      />
-      <AuthCardLinkButton title="ホームへ" onPress={() => router.replace('/')} />
-    </AuthCardLayout>
+    <AuthCardLayout
+      title="メールを確認"
+      subtitle={email ? `${email}\n届いたメールのリンクを開いて、認証を完了してください。` : '届いたメールのリンクを開いて、認証を完了してください。'}
+      icon="mail-outline"
+      step={1}
+      footer={
+        <>
+          <PrimaryButton
+            label={cooldownSeconds > 0 ? `再送まであと ${cooldownSeconds} 秒` : '認証メールを再送する'}
+            onPress={handleResend}
+            loading={loading}
+            disabled={cooldownSeconds > 0}
+          />
+          <SecondaryButton label="別のメールアドレスで登録" onPress={handleLogoutAndSignup} loading={loggingOut} />
+          <SecondaryButton label="ホームへ" onPress={() => router.replace('/')} />
+        </>
+      }
+    />
   );
 }
