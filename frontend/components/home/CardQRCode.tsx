@@ -1,26 +1,32 @@
-import { GlassSurface } from '@/components/glass';
-import { colors, fonts } from '@/constants/theme';
-import { ActivityIndicator, Text } from 'react-native';
+import { AppText, GlassSurface } from '@/components/glass';
+import { colors, radii, shadows, spacing } from '@/constants/theme';
+import { ActivityIndicator, StyleSheet } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 
-type Props = { value: string; isGenerating: boolean; cardName: string };
+type Props = { value: string; isGenerating: boolean };
 
-/** 選択中の名刺の交換用QRコード */
-export function CardQRCode({ value, isGenerating, cardName }: Props) {
+/** QR の面の大きさ（モック: 208×208、内側 20） */
+const PANEL = 208;
+const INSET = 20;
+/** 面の縁 1px を除いた内側に収める */
+const QR_SIZE = PANEL - INSET * 2 - 2;
+
+/** 選択中の名刺の交換用 QR。すりガラスの面 1 枚に直接のせる。 */
+export function CardQRCode({ value, isGenerating }: Props) {
   return (
-    <GlassSurface radius={28} style={{ width: 220, minHeight: 208, padding: 12, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+    <GlassSurface radius={radii.panel} style={[styles.panel, shadows.panel]}>
       {isGenerating ? (
-        <ActivityIndicator accessibilityLabel="QRコード生成中" color={colors.text} />
+        <ActivityIndicator accessibilityLabel="QRコードを作っています" color={colors.text} />
       ) : value ? (
-        <QRCode value={value} size={168} quietZone={12} />
+        <QRCode value={value} size={QR_SIZE} quietZone={0} color={colors.text} backgroundColor="transparent" ecl="M" />
       ) : (
-        <Text style={{ color: colors.secondaryText, fontFamily: fonts.regular }}>QRコードを生成できませんでした</Text>
-      )}
-      {!!value && (
-        <Text numberOfLines={1} style={{ color: colors.secondaryText, fontFamily: fonts.regular }}>
-          {cardName} の交換用QR
-        </Text>
+        <AppText variant="caption" style={styles.error}>QRコードを作れませんでした</AppText>
       )}
     </GlassSurface>
   );
 }
+
+const styles = StyleSheet.create({
+  panel: { width: PANEL, height: PANEL, padding: INSET, alignItems: 'center', justifyContent: 'center' },
+  error: { textAlign: 'center', paddingHorizontal: spacing.xxs },
+});

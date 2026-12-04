@@ -1,53 +1,44 @@
-import { MaterialIcons } from '@expo/vector-icons';
-import { Modal, ScrollView, Text, View } from 'react-native';
+import { Modal, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { CardLinkList } from '@/components/exchange/CardLinkList';
 import { ExchangeCard } from '@/components/exchange/ExchangeCard';
-import { PreviewSection } from '@/components/exchange/PreviewSection';
-import { GlassBackground, GlassSurface, PrimaryButton } from '@/components/glass';
-import { colors, fonts } from '@/constants/theme';
+import { AppText, GlassBackground, GlassSurface, Icon, MeishiCard, PrimaryButton } from '@/components/glass';
+import { radii, SCREEN_GUTTER, spacing } from '@/constants/theme';
 import type { Card, QRExchangeLog } from '@/utils/api';
 
 type ReceivedProps = {
   visible: boolean;
   onClose: () => void;
   card: Card;
+  /** 届いた先（自分の名刺）の名前と画像 */
   sentCardName?: string;
-  memo?: string;
-  exchangedAt?: string;
+  sentCardImageUri?: string;
 };
 
-export function ExchangeReceived({ visible, onClose, card, sentCardName, memo, exchangedAt }: ReceivedProps) {
+/** 名刺が届いたときの画面（モック Received.dc.html）。 */
+export function ExchangeReceived({ visible, onClose, card, sentCardName, sentCardImageUri }: ReceivedProps) {
+  const { width } = useWindowDimensions();
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <GlassBackground>
-        <SafeAreaView style={{ flex: 1 }}>
-          <ScrollView contentContainerStyle={{ padding: 24, gap: 16 }} showsVerticalScrollIndicator={false}>
-            <View style={{ alignItems: 'center', gap: 12, marginVertical: 16 }}>
-              <GlassSurface radius={999} style={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center' }}>
-                <MaterialIcons name="check" size={28} color={colors.text} />
-              </GlassSurface>
-              <Text accessibilityRole="header" style={{ fontFamily: fonts.bold, fontSize: 22, color: colors.text }}>名刺が届きました</Text>
-              {sentCardName && <Text style={{ fontFamily: fonts.regular, color: colors.secondaryText }}>{sentCardName} で交換</Text>}
+        <SafeAreaView style={styles.root}>
+          <View style={styles.body}>
+            <GlassSurface radius={radii.pill} style={styles.check}>
+              <Icon name="check" size={28} strokeWidth={2} />
+            </GlassSurface>
+            <View style={styles.heading}>
+              <AppText variant="title">名刺が届きました</AppText>
+              {!!sentCardName && (
+                <View style={styles.sentTo}>
+                  <MeishiCard uri={sentCardImageUri} size="sm" width={26} shadow={false} accessibilityLabel="" />
+                  <AppText variant="caption">
+                    <AppText variant="captionBold">{sentCardName}</AppText> の名刺に
+                  </AppText>
+                </View>
+              )}
             </View>
-            <ExchangeCard card={card} />
-            {!!(card.image_url || card.image_key) && (
-              <Text style={{ color: colors.text, fontFamily: fonts.bold, fontSize: 18 }}>{card.card_name}</Text>
-            )}
-            {!!card.bio && <Text style={{ color: colors.secondaryText, fontFamily: fonts.regular }}>{card.bio}</Text>}
-            {!!card.links?.length && (
-              <PreviewSection title="リンク"><CardLinkList links={card.links} /></PreviewSection>
-            )}
-            {!!memo && <PreviewSection title="メモ"><Text style={{ color: colors.text }}>{memo}</Text></PreviewSection>}
-            {!!exchangedAt && (
-              <Text style={{ color: colors.secondaryText, fontFamily: fonts.regular }}>
-                {new Date(exchangedAt).toLocaleString('ja-JP')}
-              </Text>
-            )}
-          </ScrollView>
-          <View style={{ paddingHorizontal: 24, paddingBottom: 16 }}>
-            <PrimaryButton label="閉じる" onPress={onClose} />
+            <ExchangeCard card={card} width={Math.min(326, width - spacing.lg * 2)} style={styles.card} />
           </View>
+          <PrimaryButton label="閉じる" onPress={onClose} />
         </SafeAreaView>
       </GlassBackground>
     </Modal>
@@ -66,7 +57,15 @@ export default function QRExchangeLogPreview({ visible, onClose, exchangeLog }: 
   // 交換ログ API の名刺名は name で返る。
   const { scannerCard, scannerUser, qrCard } = exchangeLog;
   const card = { ...scannerCard, card_name: scannerCard.name || scannerCard.card_name || scannerUser.name };
-  return (
-    <ExchangeReceived visible={visible} onClose={onClose} card={card} sentCardName={qrCard?.name} memo={exchangeLog.memo} exchangedAt={exchangeLog.created_at} />
-  );
+  return <ExchangeReceived visible={visible} onClose={onClose} card={card} sentCardName={qrCard?.name} />;
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1, paddingHorizontal: SCREEN_GUTTER, paddingBottom: spacing.md },
+  body: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg },
+  check: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },
+  heading: { alignItems: 'center', gap: spacing.xs },
+  sentTo: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  // 届いた感じを出すため、少し傾けて置く（モック: -4°）
+  card: { transform: [{ rotate: '-4deg' }] },
+});
