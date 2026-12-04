@@ -1,7 +1,12 @@
+import Animated, { runOnJS, useAnimatedScrollHandler, useReducedMotion, useSharedValue } from 'react-native-reanimated';
+import { useAuth } from '@/contexts/AuthContext';
+import { useExchangeCardPreference } from '@/hooks/useExchangeCardPreference';
+import { useExchangeDisplay } from '@/hooks/useExchangeDisplay';
+import { useExchangeForeground } from '@/hooks/useExchangeForeground';
 import { router } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
 import { MaterialIcons } from '@expo/vector-icons';
-import { useEffect, useRef, useState } from 'react';
+import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { GlassBackground, PrimaryButton, SegmentedSwitch } from '@/components/glass';
@@ -22,20 +27,47 @@ const options = [
 
 export default function Home() {
   const { cards, selectedId, isLoading, refreshing, onRefresh } = useMyCards();
-  const [preferredCardId, setPreferredCardId] = useState<string | null>(null);
-  const selectedCard = cards.find(({ id }) => id === preferredCardId)
-    ?? cards.find(({ id }) => id === selectedId);
-  const { qrValue, isGeneratingQR } = useCardQRCode(selectedCard?.id ?? null);
-  const { newExchangeLog, showPreview, closePreview } = useQRExchangeNotifications();
+  const { user } = useAuth();
+  const { preferredCardId, ready, select } = useExchangeCardPreference(user?.id);
+  const selectedCard = ready ? cards.find(({ id }) => id === preferredCardId)
+    ?? cards.find(({ id }) => id === selectedId) : undefined;
+  const activeCardId = selectedCard?.id ?? (isLoading ? preferredCardId : null);
   const [width, setWidth] = useState(0);
   const focused = useIsFocused();
-  const pager = useRef<ScrollView>(null);
+  const foreground = useExchangeForeground();
+  const reduceMotion = useReducedMotion();
+  const pager = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const pageIndex = useRef(0);
-  const [pagePosition, setPagePosition] = useState(0);
-  const page = pagePosition >= 0.5 ? 'scan' : 'show';
-  const openPage = (key: string) => pager.current?.scrollTo({ x: key === 'scan' ? width : 0, animated: true });
+  const [position, setPosition] = useState(0);
+  const pageWidth = useSharedValue(0);
+  const lastPosition = useSharedValue(0);
+  const page = position >= 2 ? 'scan' : 'show';
+  const openPage = (key: string) => pager.current?.scrollTo({ x: key === 'scan' ? width : 0, animated: !reduceMotion });
   const changeCard = () => openPage('show');
-  const cameraVisible = focused && !showPreview && Math.abs(1 - pagePosition) < 0.002;
+  const updatePage = useCallback((next: number) => {
+    pageIndex.current = next >= 2 ? 1 : 0;
+    setPosition(next);
+  }, []);
+  const onScroll = useAnimatedScrollHandler(({ contentOffset }) => {
+    if (!pageWidth.value) return;
+    const progress = contentOffset.x / pageWidth.value;
+    const next = progress <= 0.002 ? 0 : progress < 0.5 ? 1 : progress < 0.998 ? 2 : 3;
+    if (lastPosition.value !== next) {
+      lastPosition.value = next;
+      runOnJS(updatePage)(next);
+    }
+  });
+
+  const showQR = foreground && focused && position === 0;
+  const { qrValue, cachedCardName, isGeneratingQR, retry } = useCardQRCode(user?.id, activeCardId, showQR, !!selectedCard);
+  const displayQR = showQR && !!qrValue;
+  const { newExchangeLog, showPreview, closePreview } = useQRExchangeNotifications(displayQR);
+  useExchangeDisplay(displayQR && !showPreview);
+  const cameraVisible = foreground && focused && !showPreview && position === 3;
+
+  useEffect(() => {
+    if (ready && selectedCard && selectedCard.id !== preferredCardId) select(selectedCard.id);
+  }, [preferredCardId, ready, select, selectedCard]);
 
   useEffect(() => {
     pager.current?.scrollTo({ x: width * pageIndex.current, animated: false });
@@ -47,7 +79,7 @@ export default function Home() {
         <View style={{ width: 250, alignSelf: 'center', marginTop: 12, marginBottom: 24 }}>
           <SegmentedSwitch options={options} value={page} onChange={openPage} />
         </View>
-        <ScrollView
+        <Animated.ScrollView
           ref={pager}
           horizontal
           pagingEnabled
@@ -55,14 +87,9 @@ export default function Home() {
           directionalLockEnabled
           showsHorizontalScrollIndicator={false}
           scrollEventThrottle={16}
-          onScroll={({ nativeEvent }) => {
-            if (nativeEvent.layoutMeasurement.width > 0) {
-              const position = nativeEvent.contentOffset.x / nativeEvent.layoutMeasurement.width;
-              pageIndex.current = position >= 0.5 ? 1 : 0;
-              setPagePosition(position);
-            }
-          }}
+          onScroll={onScroll}
           onLayout={({ nativeEvent }) => {
+            pageWidth.value = nativeEvent.layout.width;
             setWidth(nativeEvent.layout.width);
           }}
         >
@@ -76,9 +103,14 @@ export default function Home() {
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} {...REFRESH_CONTROL_COLORS} />}
           >
             <View style={{ width: '100%' }}>
-              <MyCardCarousel cards={cards} selectedId={selectedCard?.id ?? null} onSelect={setPreferredCardId} isLoading={isLoading} />
+              <MyCardCarousel cards={cards} selectedId={selectedCard?.id ?? null} onSelect={select} isLoading={!ready || (isLoading && !cards.length)} />
             </View>
-            {selectedCard && <CardQRCode value={qrValue} isGenerating={isGeneratingQR} cardName={selectedCard.card_name} />}
+            {(selectedCard || qrValue) && (
+              <CardQRCode value={qrValue} isGenerating={isGeneratingQR} cardName={selectedCard?.card_name ?? cachedCardName ?? ''} onRetry={retry} />
+            )}
+            {ready && !isLoading && !cards.length && (
+              <Text style={{ color: colors.text, fontFamily: fonts.bold, textAlign: 'center' }}>名刺を作成すると、交換用QRを表示できます</Text>
+            )}
           </ScrollView>
 
           <ScrollView
@@ -102,7 +134,7 @@ export default function Home() {
               </View>
             )}
           </ScrollView>
-        </ScrollView>
+        </Animated.ScrollView>
         <QRExchangeLogPreview visible={showPreview} onClose={closePreview} exchangeLog={newExchangeLog} />
       </SafeAreaView>
     </GlassBackground>

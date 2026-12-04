@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { FlatList, View, useWindowDimensions, type ListRenderItem } from 'react-native';
 import { LoadingView } from '@/components/layout/LoadingView';
 import type { Card } from '@/utils/api';
@@ -20,7 +20,7 @@ const ITEM_WIDTH = HOME_CARD_WIDTH + HOME_CARD_SPACING;
 const Separator = () => <View style={{ width: HOME_CARD_SPACING }} />;
 
 /** 横スクロールの名刺一覧（先頭は「新しい名刺を作成」ボタン） */
-export function MyCardCarousel({ cards, selectedId, onSelect, isLoading }: MyCardCarouselProps) {
+export const MyCardCarousel = memo(function MyCardCarousel({ cards, selectedId, onSelect, isLoading }: MyCardCarouselProps) {
   const { width } = useWindowDimensions();
   const items = useMemo<CarouselItem[]>(
     () => [{ type: 'add' }, ...cards.map((card) => ({ type: 'card' as const, card }))],
@@ -43,6 +43,7 @@ export function MyCardCarousel({ cards, selectedId, onSelect, isLoading }: MyCar
   const sideMargin = Math.max(0, (viewportWidth - HOME_CARD_WIDTH) / 2);
   // 各名刺が中央に来る位置
   const snapOffsets = items.map((_, index) => index * ITEM_WIDTH);
+  const selectedIndex = items.findIndex((item) => item.type === 'card' && item.card.id === selectedId);
 
   const renderItem: ListRenderItem<CarouselItem> = ({ item }) =>
     item.type === 'add' ? (
@@ -77,7 +78,7 @@ export function MyCardCarousel({ cards, selectedId, onSelect, isLoading }: MyCar
         const item = items[Math.round(nativeEvent.contentOffset.x / ITEM_WIDTH)];
         if (item?.type === 'card' && item.card.id !== selectedId) onSelect(item.card.id);
       }}
-      initialScrollIndex={items.length > 1 ? 1 : 0} // 最初の名刺を中央に表示
+      initialScrollIndex={selectedIndex >= 0 ? selectedIndex : 0}
       getItemLayout={(_, index) => ({
         length: ITEM_WIDTH,
         offset: ITEM_WIDTH * index,
@@ -85,4 +86,4 @@ export function MyCardCarousel({ cards, selectedId, onSelect, isLoading }: MyCar
       })}
     />
   );
-}
+});

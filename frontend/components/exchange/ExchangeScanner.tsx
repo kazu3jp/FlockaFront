@@ -1,3 +1,6 @@
+import { useAuth } from '@/contexts/AuthContext';
+import * as Haptics from 'expo-haptics';
+import { hasExpired, parseExchangeQR, wasExchanged } from './exchangeQR';
 import { GlassIconButton, GlassSurface, PrimaryButton } from '@/components/glass';
 import { colors, fonts } from '@/constants/theme';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -25,6 +28,11 @@ export function ExchangeScanner({ cardId, cardName, onSelectCard }: Props) {
   const [torch, setTorch] = useState(false);
   const [foreground, setForeground] = useState(!AppState.currentState || AppState.currentState === 'active');
   const scanned = useRef(false);
+  const [hint, setHint] = useState('');
+  const hintTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const { user } = useAuth();
+
+  useEffect(() => () => clearTimeout(hintTimer.current), []);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
@@ -39,8 +47,20 @@ export function ExchangeScanner({ cardId, cardName, onSelectCard }: Props) {
   }, [getPermission]);
 
   const scan = (data: string) => {
-    if (!cardId || scanned.current) return;
+    if (!cardId || !user || !foreground || scanned.current) return;
+    const qr = parseExchangeQR(data);
+    const message = !qr ? 'Flockaの交換用QRを読み取ってください'
+      : hasExpired(qr) ? '期限切れです。新しいQRを見せてもらってください'
+        : qr.userId === user.id ? '相手の交換用QRを読み取ってください'
+          : wasExchanged(user.id, qr) ? 'このQRでの交換は完了しています' : '';
+    if (message) {
+      setHint(message);
+      clearTimeout(hintTimer.current);
+      hintTimer.current = setTimeout(() => setHint(''), 2500);
+      return;
+    }
     scanned.current = true;
+    void Haptics.selectionAsync().catch(() => {});
     router.push({ pathname: '/card-preview', params: { qrData: data, selectedCardId: cardId, selectedCardName: cardName ?? '' } });
   };
 
@@ -56,7 +76,7 @@ export function ExchangeScanner({ cardId, cardName, onSelectCard }: Props) {
             onBarcodeScanned={cardId ? ({ data }) => scan(data) : undefined}
             onMountError={() => Alert.alert('カメラエラー', 'カメラを起動できませんでした。')}
           />}
-          <Text pointerEvents="none" style={styles.hint}>QRコードを枠の中に合わせてください</Text>
+          <Text pointerEvents="none" accessibilityLiveRegion="polite" style={styles.hint}>{hint || 'QRコードを枠の中に合わせてください'}</Text>
           <View pointerEvents="none" style={styles.guide}>
             {corners.map((corner, index) => <View key={index} style={[styles.corner, corner]} />)}
           </View>
@@ -82,8 +102,8 @@ export function ExchangeScanner({ cardId, cardName, onSelectCard }: Props) {
           <PrimaryButton
             label={permission.canAskAgain ? 'カメラを許可する' : '設定を開く'}
             onPress={() => {
-              if (permission.canAskAgain) void requestPermission();
-              else void Linking.openSettings();
+              const action = permission.canAskAgain ? requestPermission() : Linking.openSettings();
+              void action.catch(() => Alert.alert('カメラの設定を確認してください', '端末の設定からFlockaのカメラを許可してください。'));
             }}
           />
         </View>
