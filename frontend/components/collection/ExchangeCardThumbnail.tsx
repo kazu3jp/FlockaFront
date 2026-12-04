@@ -1,21 +1,8 @@
-import { Image, StyleSheet, View } from 'react-native';
-
-import { colors } from '@/constants/theme';
+import { MeishiCard } from '@/components/glass';
 import { apiClient } from '@/utils/api';
 
-export function ExchangeCardThumbnail({ imageUrl, imageKey }: { imageUrl?: string | null; imageKey?: string }) {
+/** 「○○の名刺で交換」の横に置く極小の名刺（26x16） */
+export function ExchangeCardThumbnail({ imageUrl, imageKey, width = 26 }: { imageUrl?: string | null; imageKey?: string; width?: number }) {
   const uri = apiClient.resolveCardImageUrl(imageUrl ?? undefined, imageKey);
-
-  return (
-    <View aria-hidden style={styles.frame}>
-      {uri && <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="contain" />}
-    </View>
-  );
+  return <MeishiCard uri={uri} size="sm" width={width} shadow={false} style={{ borderRadius: 3 }} accessibilityLabel="交換に使った名刺" />;
 }
-
-const styles = StyleSheet.create({
-  frame: {
-    width: 26, height: 16, flexShrink: 0, borderRadius: 3, overflow: 'hidden',
-    borderWidth: 1, borderColor: colors.glassBorder, backgroundColor: colors.fog,
-  },
-});

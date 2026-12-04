@@ -13,7 +13,7 @@ export default function InputBasicInfo() {
     <CardFormScreen
       title="名前・ひとこと"
       step={1}
-      thumbnail={<CardPhoto uri={imageUri} style={{ width: 72, borderRadius: 12 }} />}
+      thumbnail={<CardPhoto uri={imageUri} size="sm" style={{ width: 72 }} />}
       footer={
         <PrimaryButton
           label="次へ"

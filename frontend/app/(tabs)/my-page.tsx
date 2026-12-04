@@ -1,6 +1,6 @@
 import { CardPhoto } from '@/components/card/CardPhoto';
 import { GlassBackground, GlassIconButton, GlassSurface, SecondaryButton } from '@/components/glass';
-import { colors, fonts, spacing } from '@/constants/theme';
+import { colors, fonts, spacing, TAB_BAR_SPACE } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useMyCards } from '@/hooks/useMyCards';
 import { confirmAlert } from '@/utils/alert';
@@ -77,7 +77,7 @@ export default function MyPage() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: spacing.md, gap: spacing.sm },
+  content: { padding: spacing.md, paddingBottom: TAB_BAR_SPACE, gap: spacing.sm },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { color: colors.text, fontFamily: fonts.bold, fontSize: 28 },
   sectionTitle: { color: colors.text, fontFamily: fonts.bold, fontSize: 20 },

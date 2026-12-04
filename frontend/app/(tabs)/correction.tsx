@@ -7,7 +7,7 @@ import { CollectionGridItem } from '@/components/collection/CollectionGridItem';
 import { CollectionState } from '@/components/collection/CollectionStates';
 import { ExchangeCardThumbnail } from '@/components/collection/ExchangeCardThumbnail';
 import { GlassBackground, GlassIconButton, GlassSurface, GlassTextField } from '@/components/glass';
-import { colors, fonts, radii, spacing } from '@/constants/theme';
+import { colors, fonts, radii, spacing, TAB_BAR_SPACE } from '@/constants/theme';
 import { useCollection } from '@/hooks/useCollection';
 import { useMyCards } from '@/hooks/useMyCards';
 import type { CollectionItem } from '@/utils/api';
@@ -143,7 +143,7 @@ const styles = StyleSheet.create({
   filterName: { maxWidth: 128, fontFamily: fonts.bold, color: colors.text, fontSize: 13 },
   activeFilterName: { color: colors.white },
   search: { marginHorizontal: spacing.md, marginTop: spacing.sm },
-  list: { paddingHorizontal: spacing.md, paddingBottom: spacing.md, flexGrow: 1 },
+  list: { paddingHorizontal: spacing.md, paddingBottom: TAB_BAR_SPACE, flexGrow: 1 },
   month: { marginTop: spacing.md, marginBottom: spacing.xs, fontFamily: fonts.bold, fontSize: 17, color: colors.text },
   row: { flexDirection: 'row', gap: spacing.xs, marginBottom: spacing.xs },
   emptyCell: { flex: 1 },

@@ -1,34 +1,25 @@
-import { CARD_ASPECT_RATIO } from '@/constants/card';
-import { colors, radii } from '@/constants/theme';
-import { Ionicons } from '@expo/vector-icons';
-import { Image, StyleSheet, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from 'react-native';
+import { MeishiCard, type MeishiCardSize } from '@/components/glass';
+import type { ImageProps } from 'expo-image';
+import type { StyleProp, ViewStyle } from 'react-native';
 
-export function CardPhoto({ uri, fallbackSource, style }: {
+/**
+ * 親の幅いっぱいの名刺画像（91:55）。中身は MeishiCard。
+ * 新しく書く画面では MeishiCard を直接使う。
+ */
+export function CardPhoto({ uri, fallbackSource, size = 'lg', style }: {
   uri?: string | null;
-  fallbackSource?: ImageSourcePropType;
+  fallbackSource?: ImageProps['source'];
+  size?: MeishiCardSize;
   style?: StyleProp<ViewStyle>;
 }) {
-  const source = uri ? { uri } : fallbackSource;
   return (
-    <View style={[styles.frame, style]}>
-      {source ? (
-        <Image source={source} style={styles.image} resizeMode="cover" accessibilityLabel="名刺画像" />
-      ) : (
-        <Ionicons name="image-outline" size={32} color={colors.mutedText} />
-      )}
-    </View>
+    <MeishiCard
+      uri={uri}
+      source={uri ? undefined : fallbackSource}
+      size={size}
+      width="fill"
+      accessibilityLabel="名刺画像"
+      style={style}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  image: { width: '100%', height: '100%' },
-  frame: {
-    width: '100%',
-    aspectRatio: CARD_ASPECT_RATIO,
-    borderRadius: radii.card,
-    backgroundColor: colors.mist,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});

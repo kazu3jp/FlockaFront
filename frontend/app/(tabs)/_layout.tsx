@@ -1,21 +1,22 @@
-import { GlassSurface } from '@/components/glass';
-import { colors, fonts, radii, shadows, spacing } from '@/constants/theme';
-import { Ionicons } from '@expo/vector-icons';
+import { GlassSurface, Icon } from '@/components/glass';
+import { colors, fonts, radii, shadows, TAB_BAR } from '@/constants/theme';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { PlatformPressable } from '@react-navigation/elements';
 import { useLinkBuilder } from '@react-navigation/native';
 import { Tabs } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-const TAB_BAR_HEIGHT = 64;
-const TAB_BAR_BOTTOM = 28;
 
 const tabs = [
-  { name: 'correction', title: 'アルバム', icon: 'albums-outline' },
-  { name: 'home', title: '交換', icon: 'swap-horizontal-outline' },
-  { name: 'my-page', title: 'マイページ', icon: 'person-circle-outline' },
+  { name: 'correction', title: 'アルバム', icon: 'album' },
+  { name: 'home', title: '交換', icon: 'exchange' },
+  { name: 'my-page', title: 'マイページ', icon: 'person' },
 ] as const;
+
+/**
+ * 浮いたタブバー（モック Main.dc.html の nav）。下から 28、左右 24、高さ 64、すりガラス。
+ * 選択中は黒いピル＋白いアイコン＋ラベル、ほかはグレーのアイコンだけ。
+ * 画面の中身はタブバーの下まで伸びるので、スクロールの下端に TAB_BAR_SPACE を空ける。
+ */
 
 export const unstable_settings = { initialRouteName: 'home' };
 
@@ -23,8 +24,8 @@ function FloatingTabBar({ state, navigation, insets }: BottomTabBarProps) {
   const { buildHref } = useLinkBuilder();
 
   return (
-    <View pointerEvents="box-none" style={[styles.container, { bottom: Math.max(TAB_BAR_BOTTOM, insets.bottom) }]}>
-      <GlassSurface radius={radii.pill} style={styles.bar}>
+    <View pointerEvents="box-none" style={[styles.container, { bottom: Math.max(TAB_BAR.bottom, insets.bottom + 8) }]}>
+      <GlassSurface radius={32} intensity={30} style={styles.bar}>
         {tabs.map(({ name, title, icon }) => {
           const route = state.routes.find((item) => item.name === name);
           if (!route) return null;
@@ -43,7 +44,12 @@ function FloatingTabBar({ state, navigation, insets }: BottomTabBarProps) {
               }}
               onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
               style={[styles.tab, selected && styles.selected]}>
-              <Ionicons name={icon} size={22} color={selected ? colors.white : colors.mutedText} />
+              <Icon
+                name={icon}
+                size={selected ? 20 : 22}
+                color={selected ? colors.white : colors.mutedText}
+                strokeWidth={selected ? 1.8 : 1.6}
+              />
               {selected && <Text numberOfLines={1} style={styles.label}>{title}</Text>}
             </PlatformPressable>
           );
@@ -54,17 +60,12 @@ function FloatingTabBar({ state, navigation, insets }: BottomTabBarProps) {
 }
 
 export default function TabLayout() {
-  const insets = useSafeAreaInsets();
-
   return (
     <Tabs
       initialRouteName="home"
       screenOptions={{
         headerShown: false,
-        sceneStyle: {
-          backgroundColor: colors.background,
-          paddingBottom: TAB_BAR_HEIGHT + Math.max(TAB_BAR_BOTTOM, insets.bottom),
-        },
+        sceneStyle: { backgroundColor: colors.background },
       }}
       tabBar={(props) => <FloatingTabBar {...props} />}>
       {tabs.map(({ name, title }) => <Tabs.Screen key={name} name={name} options={{ title }} />)}
@@ -73,11 +74,11 @@ export default function TabLayout() {
 }
 
 const styles = StyleSheet.create({
-  container: { position: 'absolute', left: spacing.md, right: spacing.md },
+  container: { position: 'absolute', left: TAB_BAR.side, right: TAB_BAR.side },
   bar: {
     ...shadows.floating,
-    height: TAB_BAR_HEIGHT,
-    paddingHorizontal: spacing.xs,
+    height: TAB_BAR.height,
+    padding: 8,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
@@ -89,8 +90,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing.xs,
+    gap: 8,
   },
-  selected: { paddingHorizontal: spacing.sm, backgroundColor: colors.text },
+  selected: { paddingHorizontal: 20, backgroundColor: colors.text },
   label: { color: colors.white, fontFamily: fonts.bold, fontSize: 13, flexShrink: 1 },
 });

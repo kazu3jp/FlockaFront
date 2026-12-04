@@ -1,6 +1,5 @@
 import { GlassBackground, GlassIconButton, StepDots } from '@/components/glass';
 import { colors, fonts, spacing } from '@/constants/theme';
-import { Ionicons } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
 import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -15,13 +14,13 @@ export function CardFormScreen({ title, step, thumbnail, children, footer, busy 
   busy?: boolean;
 }) {
   return (
-    <GlassBackground>
+    <GlassBackground variant="create">
       <Stack.Screen options={{ headerShown: false, gestureEnabled: !busy }} />
       <SafeAreaView style={styles.fill}>
         <View style={styles.header}>
           <GlassIconButton
             accessibilityLabel={step === 0 ? '閉じる' : '戻る'}
-            icon={<Ionicons name={step === 0 ? 'close' : 'chevron-back'} size={22} color={colors.text} />}
+            name={step === 0 ? 'close' : 'back'}
             disabled={busy}
             onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/my-page')}
           />

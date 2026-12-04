@@ -9,7 +9,7 @@ import { ExchangeScanner } from '@/components/exchange/ExchangeScanner';
 import { CardQRCode } from '@/components/home/CardQRCode';
 import { MyCardCarousel } from '@/components/home/MyCardCarousel';
 import QRExchangeLogPreview from '@/components/QRExchangeLogPreview';
-import { colors, fonts } from '@/constants/theme';
+import { colors, fonts, TAB_BAR_SPACE } from '@/constants/theme';
 import { REFRESH_CONTROL_COLORS } from '@/constants/ui';
 import { useCardQRCode } from '@/hooks/useCardQRCode';
 import { useMyCards } from '@/hooks/useMyCards';
@@ -72,7 +72,7 @@ export default function Home() {
             showsVerticalScrollIndicator={false}
             accessibilityElementsHidden={page !== 'show'}
             importantForAccessibility={page === 'show' ? 'auto' : 'no-hide-descendants'}
-            contentContainerStyle={{ paddingBottom: 16, gap: 24, alignItems: 'center' }}
+            contentContainerStyle={{ paddingBottom: TAB_BAR_SPACE, gap: 24, alignItems: 'center' }}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} {...REFRESH_CONTROL_COLORS} />}
           >
             <View style={{ width: '100%' }}>
@@ -87,7 +87,7 @@ export default function Home() {
             showsVerticalScrollIndicator={false}
             accessibilityElementsHidden={page !== 'scan'}
             importantForAccessibility={page === 'scan' ? 'auto' : 'no-hide-descendants'}
-            contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 16 }}
+            contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: TAB_BAR_SPACE }}
           >
             {selectedCard ? (
               cameraVisible

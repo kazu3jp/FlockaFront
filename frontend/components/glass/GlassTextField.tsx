@@ -1,9 +1,9 @@
 import { colors, fonts, radii, spacing } from '@/constants/theme';
-import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewProps } from 'react-native';
 
 import { GlassSurface } from './GlassSurface';
+import { Icon } from './Icon';
 
 export type GlassTextFieldProps = TextInputProps & {
   label: string;
@@ -27,7 +27,7 @@ export function GlassTextField({
   return (
     <View style={[styles.container, containerStyle]}>
       <Text style={styles.label}>{label}</Text>
-      <GlassSurface radius={radii.field} style={styles.field}>
+      <GlassSurface radius={radii.field} tone="soft" style={styles.field}>
         <TextInput
           accessibilityLabel={label}
           placeholderTextColor={colors.mutedText}
@@ -43,7 +43,7 @@ export function GlassTextField({
             disabled={editable === false}
             onPress={() => setRevealed((previous) => !previous)}
             style={styles.visibility}>
-            <Ionicons name={revealed ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.secondaryText} />
+            <Icon name={revealed ? 'eyeOff' : 'eye'} size={20} color={colors.mutedText} strokeWidth={1.6} />
           </Pressable>
         )}
       </GlassSurface>
@@ -53,8 +53,13 @@ export function GlassTextField({
 
 const styles = StyleSheet.create({
   container: { gap: spacing.xs },
-  label: { fontFamily: fonts.bold, fontSize: 14, color: colors.text },
+  // ラベルは補足の段階（13/400 #4A4A52）。入力欄の中身を主役にする
+  label: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, color: colors.secondaryText },
   field: { minHeight: 52, flexDirection: 'row', alignItems: 'center' },
-  input: { flex: 1, minHeight: 50, paddingHorizontal: spacing.sm, fontFamily: fonts.regular, fontSize: 16, color: colors.text },
-  visibility: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
+  input: {
+    flex: 1, minHeight: 50, paddingHorizontal: spacing.sm, fontFamily: fonts.regular, fontSize: 15, color: colors.text,
+    // Web のフォーカス枠を消す（面の縁で十分）
+    ...({ outlineStyle: 'none' } as object),
+  },
+  visibility: { width: 44, height: 44, marginRight: 4, justifyContent: 'center', alignItems: 'center' },
 });

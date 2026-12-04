@@ -1,4 +1,4 @@
-import { colors, fonts, radii, spacing } from '@/constants/theme';
+import { colors, fonts, radii, shadows, spacing } from '@/constants/theme';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -32,14 +32,14 @@ export function SegmentedSwitch<Key extends string>({ options, value, onChange }
   }));
 
   return (
-    <GlassSurface radius={radii.pill} style={styles.surface}>
+    <GlassSurface radius={radii.pill} style={[styles.surface, shadows.floating]}>
       <View accessibilityRole="tablist" style={styles.row} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
         {selectedIndex >= 0 && width > 0 && (
           <Animated.View pointerEvents="none" style={[styles.indicator, { width: segmentWidth }, indicatorStyle]} />
         )}
         {options.map(({ key, label, icon }) => {
           const selected = key === value;
-          const color = selected ? colors.white : colors.secondaryText;
+          const color = selected ? colors.white : colors.mutedText;
           return (
             <Pressable
               key={key}
@@ -59,9 +59,10 @@ export function SegmentedSwitch<Key extends string>({ options, value, onChange }
 }
 
 const styles = StyleSheet.create({
-  surface: { padding: 4 },
+  // モック ExchangeSwitch.dc.html: 240x48、角丸24、内側4
+  surface: { padding: 4, height: 48 },
   row: { flexDirection: 'row' },
   indicator: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: radii.pill, backgroundColor: colors.text },
-  option: { flex: 1, minHeight: 44, paddingHorizontal: spacing.xs, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs },
+  option: { flex: 1, minHeight: 38, paddingHorizontal: spacing.xs, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs },
   label: { flexShrink: 1, fontFamily: fonts.bold, fontSize: 14 },
 });

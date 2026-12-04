@@ -1,6 +1,5 @@
-import { GlassBackground, GlassIconButton, GlassSurface, StepDots } from '@/components/glass';
+import { GlassBackground, GlassIconButton, GlassSurface, Icon, StepDots } from '@/components/glass';
 import { colors, fonts, spacing } from '@/constants/theme';
-import { Ionicons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -18,7 +17,7 @@ type AuthCardLayoutProps = {
 
 export function AuthCardLayout({ title, subtitle, icon, step, onBack, children, footer }: AuthCardLayoutProps) {
   return (
-    <GlassBackground>
+    <GlassBackground variant="auth">
       <Stack.Screen options={{ headerShown: false }} />
       <SafeAreaView style={styles.safeArea}>
         <ScrollView
@@ -30,11 +29,7 @@ export function AuthCardLayout({ title, subtitle, icon, step, onBack, children, 
           {(onBack || step !== undefined) && (
             <View style={styles.header}>
               {onBack && (
-                <GlassIconButton
-                  accessibilityLabel="戻る"
-                  icon={<Ionicons name="arrow-back" size={20} color={colors.text} />}
-                  onPress={onBack}
-                />
+                <GlassIconButton accessibilityLabel="戻る" name="back" onPress={onBack} />
               )}
               {step !== undefined && <StepDots count={3} current={step} style={styles.steps} />}
             </View>
@@ -42,7 +37,7 @@ export function AuthCardLayout({ title, subtitle, icon, step, onBack, children, 
           <View style={[styles.body, (!title || icon) && styles.centered]}>
             {icon && (
               <GlassSurface radius={36} style={styles.icon}>
-                <Ionicons name={icon} size={32} color={colors.text} />
+                <Icon name="mail" size={30} strokeWidth={1.4} />
               </GlassSurface>
             )}
             {title && (
@@ -62,7 +57,7 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   content: {
     flexGrow: 1, width: '100%', maxWidth: 480, alignSelf: 'center',
-    paddingHorizontal: spacing.md, paddingTop: spacing.xs, paddingBottom: spacing.lg, gap: spacing.lg,
+    paddingHorizontal: spacing.md, paddingTop: spacing.xs, paddingBottom: spacing.xl, gap: spacing.lg,
   },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
   steps: { marginLeft: 'auto' },
@@ -76,5 +71,5 @@ const styles = StyleSheet.create({
     alignSelf: 'center', width: 72, height: 72, borderRadius: 36,
     alignItems: 'center', justifyContent: 'center',
   },
-  footer: { gap: 12 },
+  footer: { gap: spacing.xs },
 });
