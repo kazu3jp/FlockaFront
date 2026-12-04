@@ -5,7 +5,8 @@ import { apiClient, type Card } from '@/utils/api';
 import { HOME_CARD_HEIGHT, HOME_CARD_WIDTH } from './cardSize';
 
 type MyCardItemProps = {
-  card: Card;
+  card: Pick<Card, 'id' | 'card_name' | 'image_key'>;
+  cached?: boolean;
   isSelected: boolean;
   onPress: () => void;
 };
@@ -19,7 +20,7 @@ const containerStyle: ViewStyle = {
 const goToEdit = (cardId: string) => router.push(`/edit-card?id=${cardId}`);
 
 /** ホームの名刺一覧の1枚（タップで選択、長押し・鉛筆アイコンで編集） */
-export function MyCardItem({ card, isSelected, onPress }: MyCardItemProps) {
+export function MyCardItem({ card, cached, isSelected, onPress }: MyCardItemProps) {
   const frameStyle: ViewStyle = {
     width: HOME_CARD_WIDTH,
     height: HOME_CARD_HEIGHT,
@@ -27,6 +28,15 @@ export function MyCardItem({ card, isSelected, onPress }: MyCardItemProps) {
     borderRadius: 12,
     overflow: 'hidden', // 画像が角丸に収まるように
   };
+
+  if (cached) {
+    return (
+      <View style={containerStyle}>
+        <View style={frameStyle} />
+        <Text className="mt-2 text-center text-lg font-medium text-black">{card.card_name}</Text>
+      </View>
+    );
+  }
 
   if (card.image_key) {
     return (

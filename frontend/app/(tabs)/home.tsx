@@ -6,7 +6,7 @@ import { useExchangeForeground } from '@/hooks/useExchangeForeground';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
 import { MaterialIcons } from '@expo/vector-icons';
-import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { GlassBackground, PrimaryButton, SegmentedSwitch } from '@/components/glass';
@@ -36,6 +36,7 @@ export default function Home() {
   const selectedCard = ready ? createdCard ?? cards.find(({ id }) => id === preferredCardId)
     ?? cards.find(({ id }) => id === selectedId) : undefined;
   const activeCardId = selectedCard?.id ?? (!loadedCards ? preferredCardId : null);
+  const [centeredCardId, setCenteredCardId] = useState<string | null>();
   const [width, setWidth] = useState(0);
   const focused = useIsFocused();
   const foreground = useExchangeForeground();
@@ -64,7 +65,11 @@ export default function Home() {
 
   const showQR = foreground && focused && position === 0;
   const { qrValue, cachedCardName, isGeneratingQR, retry } = useCardQRCode(user?.id, activeCardId, showQR, !!selectedCard);
-  const displayQR = showQR && !!qrValue;
+  const cachedCard = useMemo(() => !loadedCards && activeCardId && cachedCardName
+    ? { id: activeCardId, card_name: cachedCardName, image_key: '' }
+    : undefined, [activeCardId, cachedCardName, loadedCards]);
+  const centeredOnActiveCard = !!activeCardId && centeredCardId === activeCardId;
+  const displayQR = showQR && centeredOnActiveCard && !!qrValue;
   const { newExchangeLog, showPreview, closePreview } = useQRExchangeNotifications(displayQR);
   useExchangeDisplay(displayQR && !showPreview);
   const cameraVisible = foreground && focused && !showPreview && position === 3;
@@ -115,12 +120,12 @@ export default function Home() {
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} {...REFRESH_CONTROL_COLORS} />}
           >
             <View style={{ width: '100%' }}>
-              <MyCardCarousel cards={cards} selectedId={selectedCard?.id ?? null} onSelect={select} isLoading={!ready || (isLoading && !cards.length)} />
+              <MyCardCarousel cards={cards} cachedCard={cachedCard} selectedId={activeCardId} onSelect={select} onCentered={setCenteredCardId} isLoading={!ready || (isLoading && !cards.length && !cachedCard)} />
             </View>
-            {(selectedCard || qrValue) && (
+            {centeredOnActiveCard && (selectedCard || qrValue) && (
               <CardQRCode value={qrValue} isGenerating={isGeneratingQR} cardName={selectedCard?.card_name ?? cachedCardName ?? ''} onRetry={retry} />
             )}
-            {ready && loadedCards && !cards.length && (
+            {centeredCardId === null && (
               <Text style={{ color: colors.text, fontFamily: fonts.bold, textAlign: 'center' }}>名刺を作成すると、交換用QRを表示できます</Text>
             )}
           </ScrollView>

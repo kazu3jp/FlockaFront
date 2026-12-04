@@ -1,13 +1,11 @@
 import { AuthError, authError, useAuthSubmission } from '@/components/auth/AuthForm';
 import { PrimaryButton, SecondaryButton } from '@/components/glass';
 import { AuthCardLayout } from '@/components/layout/AuthCardLayout';
-import { colors } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiClient } from '@/utils/api';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Text } from 'react-native';
 
 const cooldownMs = 60_000;
 
@@ -19,7 +17,6 @@ export default function SignUpAuth() {
     ? Math.min(Number(sentAt), Date.now()) + cooldownMs : 0);
   const [seconds, setSeconds] = useState(() => Math.max(0, Math.ceil((nextSendAt.current - Date.now()) / 1000)));
   const [error, setError] = useState<string>();
-  const [sent, setSent] = useState(false);
   const { loading, submit } = useAuthSubmission();
   const [action, setAction] = useState<'resend' | 'sign-up'>();
 
@@ -32,13 +29,11 @@ export default function SignUpAuth() {
   const handleResend = () => submit(async () => {
     if (!email || Date.now() < nextSendAt.current) return;
     setError(undefined);
-    setSent(false);
     setAction('resend');
     try {
       await apiClient.resendVerificationEmail(email);
       nextSendAt.current = Date.now() + cooldownMs;
       setSeconds(cooldownMs / 1000);
-      setSent(true);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (cause) {
       setError(authError(cause, '確認メールを再送できませんでした。時間をおいて再試行してください。'));
@@ -79,7 +74,6 @@ export default function SignUpAuth() {
         </>
       }
     >
-      {sent && <Text accessibilityLiveRegion="polite" style={{ color: colors.text }}>認証が必要な場合は確認メールが届きます。</Text>}
       {error && <AuthError message={error} />}
     </AuthCardLayout>
   );
