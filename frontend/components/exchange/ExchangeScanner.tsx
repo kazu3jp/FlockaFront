@@ -1,26 +1,63 @@
-import { GlassIconButton, GlassSurface, PrimaryButton } from '@/components/glass';
-import { colors, fonts } from '@/constants/theme';
-import { MaterialIcons } from '@expo/vector-icons';
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import { AppText, GlassIconButton, GlassSurface } from '@/components/glass';
+import { colors, radii, shadows, spacing } from '@/constants/theme';
+import { CameraView, scanFromURLAsync, useCameraPermissions } from 'expo-camera';
+import * as ImagePicker from 'expo-image-picker';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Alert, AppState, Linking, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ExchangeWithChip } from './ExchangeWithChip';
 
 type Props = {
   cardId: string | null;
   cardName?: string;
+  /** 交換に使う名刺の画像（下のチップの小さな名刺） */
+  cardImageUri?: string;
   onSelectCard?: () => void;
+  style?: StyleProp<ViewStyle>;
 };
 
+/** 読み取り枠（モック ExchangeSwitch: 260×260、角丸 32、四隅のガイド 36） */
+const GUIDE = 260;
+const GUIDE_RADIUS = 32;
+const CORNER = 36;
 const corners = [
-  { top: 0, left: 0, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: 18 },
-  { top: 0, right: 0, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: 18 },
-  { bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: 18 },
-  { bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: 18 },
+  { top: 0, left: 0, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: GUIDE_RADIUS },
+  { top: 0, right: 0, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: GUIDE_RADIUS },
+  { bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: GUIDE_RADIUS },
+  { bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: GUIDE_RADIUS },
 ] as const;
 
+/**
+ * カメラの枠（角丸 28 の暗い面）。カメラを出さないとき（別のページを見ている間など）も同じ枠を置く。
+ */
+export function ScannerFrame({ children, style }: { children?: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[styles.frame, shadows.card, style]}>
+      <LinearGradient
+        colors={[colors.secondaryText, colors.text]}
+        start={{ x: 0.2, y: 0 }}
+        end={{ x: 0.8, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      {children}
+    </View>
+  );
+}
+
+function Guide({ dim, children }: { dim: boolean; children?: ReactNode }) {
+  return (
+    <View style={styles.guideArea} pointerEvents="box-none">
+      <View style={styles.guide} pointerEvents="box-none">
+        {corners.map((corner, index) => <View key={index} pointerEvents="none" style={[styles.corner, corner, dim && styles.cornerDim]} />)}
+        {children}
+      </View>
+    </View>
+  );
+}
+
 /** フォーカス中かつスキャンページ表示中だけマウントする。 */
-export function ExchangeScanner({ cardId, cardName, onSelectCard }: Props) {
+export function ExchangeScanner({ cardId, cardName, cardImageUri, onSelectCard, style }: Props) {
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [torch, setTorch] = useState(false);
   const [foreground, setForeground] = useState(!AppState.currentState || AppState.currentState === 'active');
@@ -44,61 +81,103 @@ export function ExchangeScanner({ cardId, cardName, onSelectCard }: Props) {
     router.push({ pathname: '/card-preview', params: { qrData: data, selectedCardId: cardId, selectedCardName: cardName ?? '' } });
   };
 
+  /** 写真（スクリーンショットなど）に写った QR を読む */
+  const scanPhoto = async () => {
+    try {
+      const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
+      if (picked.canceled || !picked.assets[0]) return;
+      const [code] = await scanFromURLAsync(picked.assets[0].uri, ['qr']);
+      if (code?.data) scan(code.data);
+      else Alert.alert('QRコードが見つかりません', 'QRコードが写った写真を選んでください。');
+    } catch {
+      Alert.alert('読み取りエラー', '写真からQRコードを読み取れませんでした。');
+    }
+  };
+
+  if (!permission?.granted) {
+    return (
+      <ScannerFrame style={style}>
+        {permission && (
+          <Guide dim>
+            <View style={styles.permission}>
+              <AppText variant="body" tone="inverse" style={styles.center}>カメラの許可が必要です</AppText>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  if (permission.canAskAgain) void requestPermission();
+                  else void Linking.openSettings();
+                }}
+                style={({ pressed }) => [styles.allow, pressed && styles.pressed]}>
+                <AppText variant="captionBold">{permission.canAskAgain ? 'カメラを許可する' : '設定を開く'}</AppText>
+              </Pressable>
+            </View>
+          </Guide>
+        )}
+      </ScannerFrame>
+    );
+  }
+
   return (
-    <View style={styles.frame}>
-      {permission?.granted ? (
-        <>
-          {foreground && <CameraView
-            style={StyleSheet.absoluteFill}
-            facing="back"
-            enableTorch={torch}
-            barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-            onBarcodeScanned={cardId ? ({ data }) => scan(data) : undefined}
-            onMountError={() => Alert.alert('カメラエラー', 'カメラを起動できませんでした。')}
-          />}
-          <Text pointerEvents="none" style={styles.hint}>QRコードを枠の中に合わせてください</Text>
-          <View pointerEvents="none" style={styles.guide}>
-            {corners.map((corner, index) => <View key={index} style={[styles.corner, corner]} />)}
-          </View>
-          <View style={styles.controls}>
-            <Pressable onPress={onSelectCard} disabled={!onSelectCard} accessibilityRole={onSelectCard ? 'button' : undefined}>
-              <GlassSurface style={styles.chip} radius={999}>
-                <MaterialIcons name="badge" size={18} color={colors.text} />
-                <Text numberOfLines={1} style={styles.chipText}>{cardName || '選択した名刺'} で交換</Text>
-                {onSelectCard && <MaterialIcons name="expand-more" size={18} color={colors.text} />}
-              </GlassSurface>
-            </Pressable>
-            <GlassIconButton
-              accessibilityLabel={torch ? 'ライトを消す' : 'ライトをつける'}
-              accessibilityState={{ selected: torch }}
-              icon={<MaterialIcons name={torch ? 'flash-on' : 'flash-off'} size={22} color={colors.text} />}
-              onPress={() => setTorch(!torch)}
-            />
-          </View>
-        </>
-      ) : permission && (
-        <View style={styles.permission}>
-          <Text style={styles.hint}>読み取りにはカメラの許可が必要です</Text>
-          <PrimaryButton
-            label={permission.canAskAgain ? 'カメラを許可する' : '設定を開く'}
-            onPress={() => {
-              if (permission.canAskAgain) void requestPermission();
-              else void Linking.openSettings();
-            }}
+    <ScannerFrame style={style}>
+      {foreground && <CameraView
+        style={StyleSheet.absoluteFill}
+        facing="back"
+        enableTorch={torch}
+        barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+        onBarcodeScanned={cardId ? ({ data }) => scan(data) : undefined}
+        onMountError={() => Alert.alert('カメラエラー', 'カメラを起動できませんでした。')}
+      />}
+      <Guide dim={false}>
+        <View pointerEvents="none" style={styles.scrim} />
+      </Guide>
+      <View pointerEvents="none" style={styles.hint}>
+        <GlassSurface radius={radii.pill} tone="dark" intensity={16} style={styles.hintChip}>
+          <AppText variant="captionBold" tone="inverse">QRを枠に合わせる</AppText>
+        </GlassSurface>
+      </View>
+      <View style={styles.controls}>
+        <View style={styles.chipSlot}>
+          {!!cardName && <ExchangeWithChip tone="dark" cardName={cardName} imageUri={cardImageUri} onPress={onSelectCard} />}
+        </View>
+        <View style={styles.buttons}>
+          <GlassIconButton tone="dark" name="image" accessibilityLabel="写真から読み取る" onPress={() => void scanPhoto()} />
+          <GlassIconButton
+            tone={torch ? 'light' : 'dark'}
+            name="light"
+            accessibilityLabel={torch ? 'ライトを消す' : 'ライトをつける'}
+            accessibilityState={{ selected: torch }}
+            onPress={() => setTorch(!torch)}
           />
         </View>
-      )}
-    </View>
+      </View>
+    </ScannerFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  frame: { aspectRatio: 0.74, maxHeight: 480, borderRadius: 28, backgroundColor: '#252529', overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
-  hint: { color: colors.white, fontFamily: fonts.bold, textAlign: 'center', marginBottom: 24, textShadowColor: '#000', textShadowRadius: 4 },
-  guide: { width: '65%', maxWidth: 224, aspectRatio: 1 },
-  corner: { position: 'absolute', width: 28, height: 28, borderColor: colors.white },
-  controls: { position: 'absolute', bottom: 16, left: 12, right: 12, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 },
-  chip: { maxWidth: 210, minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, gap: 6 },
-  chipText: { color: colors.text, fontFamily: fonts.bold, flexShrink: 1 },
-  permission: { padding: 16, alignItems: 'center' },
+  frame: { flex: 1, minHeight: 420, borderRadius: radii.panel, overflow: 'hidden', backgroundColor: colors.text },
+  guideArea: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  guide: { width: GUIDE, maxWidth: '80%', aspectRatio: 1, borderRadius: GUIDE_RADIUS, justifyContent: 'center', alignItems: 'center' },
+  // 枠の外を暗くする（枠の中はそのまま見せる）
+  scrim: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: GUIDE_RADIUS,
+    boxShadow: `0 0 0 1000px ${colors.scrim}`,
+  },
+  corner: { position: 'absolute', width: CORNER, height: CORNER, borderColor: colors.white },
+  // カメラが無いときは、四隅を控えめにして説明を主役にする
+  cornerDim: { borderColor: colors.glassOnDarkBorder },
+  hint: { position: 'absolute', top: spacing.xl + spacing.xs, left: 0, right: 0, alignItems: 'center' },
+  hintChip: { height: 36, paddingHorizontal: spacing.sm, justifyContent: 'center' },
+  controls: {
+    position: 'absolute', left: 20, right: 20, bottom: spacing.md,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.xs,
+  },
+  chipSlot: { flexShrink: 1 },
+  buttons: { flexDirection: 'row', gap: spacing.xs },
+  permission: { alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.xs },
+  // 暗い枠の上では、すりガラスのボタンが濁るので白いピルにする
+  allow: { height: 44, paddingHorizontal: spacing.md, borderRadius: radii.pill, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.7 },
+  center: { textAlign: 'center' },
 });

@@ -1,17 +1,17 @@
-import { CardLinkList } from '@/components/exchange/CardLinkList';
 import { ExchangeCard } from '@/components/exchange/ExchangeCard';
-import { PreviewSection } from '@/components/exchange/PreviewSection';
-import { GlassBackground, GlassIconButton, GlassSurface, GlassTextField, PrimaryButton, SecondaryButton } from '@/components/glass';
-import { LoadingView } from '@/components/layout/LoadingView';
+import {
+  AppText, Chip, GlassBackground, GlassSurface, GlassTextField, Icon, MeishiCard, PrimaryButton,
+  ScreenHeader, SecondaryButton, Sheet,
+} from '@/components/glass';
 import { ExchangeReceived } from '@/components/QRExchangeLogPreview';
-import { colors, fonts } from '@/constants/theme';
+import { colors, radii, SCREEN_GUTTER, spacing } from '@/constants/theme';
+import { useMyCards } from '@/hooks/useMyCards';
 import { confirmAlert } from '@/utils/alert';
 import { apiClient, type Card, type QRTokenInfo } from '@/utils/api';
 import { getErrorMessage } from '@/utils/errors';
-import { MaterialIcons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 function closePreview() {
@@ -21,6 +21,14 @@ function closePreview() {
     router.replace('/(tabs)/home');
   }
 }
+
+const openLink = (url: string) => {
+  Linking.openURL(url).catch((err) => {
+    console.error('Failed to open URL:', err);
+  });
+};
+
+const imageOf = (card?: Card) => card ? apiClient.resolveCardImageUrl(card.image_url, card.image_key) : undefined;
 
 export default function CardPreview() {
   const { qrData, selectedCardId, selectedCardName } = useLocalSearchParams<{
@@ -34,6 +42,12 @@ export default function CardPreview() {
   const [isExchanging, setIsExchanging] = useState(false);
   const [received, setReceived] = useState<Card | null>(null);
   const exchangePending = useRef(false);
+  // 渡す名刺（読み取った時の名刺から、この画面で変えられる）
+  const { cards: myCards } = useMyCards();
+  const [giveCardId, setGiveCardId] = useState(selectedCardId);
+  const [picking, setPicking] = useState(false);
+  const giveCard = myCards.find(({ id }) => id === giveCardId);
+  const giveCardName = giveCard?.card_name ?? selectedCardName ?? '';
 
   useEffect(() => {
     if (!qrData) {
@@ -59,7 +73,7 @@ export default function CardPreview() {
 
   const handleExchange = async () => {
     if (exchangePending.current || received) return;
-    if (!selectedCardId || !qrData || !cardData) {
+    if (!giveCardId || !qrData || !cardData) {
       Alert.alert('エラー', '交換に必要な情報が不足しています。');
       return;
     }
@@ -69,7 +83,7 @@ export default function CardPreview() {
     try {
       await apiClient.exchangeWithQRCode(
         qrData,
-        selectedCardId,
+        giveCardId,
         memo.trim() || `QRコード交換 (${new Date().toLocaleDateString()})`
       );
       // 交換結果は簡易データなので、確認済みの名刺情報を引き継ぐ。
@@ -83,53 +97,114 @@ export default function CardPreview() {
     }
   };
 
-  const handleCancel = () => confirmAlert({
-    title: '交換をキャンセル',
-    message: '名刺の交換をキャンセルしますか？',
-    cancelText: '続ける',
-    confirmText: 'キャンセル',
-    onConfirm: closePreview,
-  });
+  const handleCancel = () => {
+    if (isExchanging || received) return;
+    confirmAlert({
+      title: '交換をキャンセル',
+      message: '名刺の交換をキャンセルしますか？',
+      cancelText: '続ける',
+      confirmText: 'キャンセル',
+      onConfirm: closePreview,
+    });
+  };
+
+  const card = cardData?.card;
 
   return (
     <GlassBackground>
       <Stack.Screen options={{ headerShown: false }} />
-      <SafeAreaView style={{ flex: 1 }}>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <SafeAreaView style={styles.root}>
+        <ScreenHeader onBack={handleCancel} backIcon="close" backLabel="交換をやめる" style={styles.header} />
+        <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           {isLoading ? (
-            <LoadingView message="名刺情報を読み込み中…" className="flex-1 items-center justify-center" />
-          ) : cardData ? (
+            <View style={styles.loading}>
+              <MeishiCard width="fill" accessibilityLabel="名刺を読み込み中" />
+              <ActivityIndicator color={colors.text} />
+            </View>
+          ) : card ? (
             <>
-              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 24, gap: 16 }}>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <GlassIconButton accessibilityLabel="閉じる" icon={<MaterialIcons name="close" size={22} color={colors.text} />} disabled={isExchanging || !!received} onPress={handleCancel} />
-                </View>
-                <ExchangeCard card={cardData.card} />
-                <Text accessibilityRole="header" style={{ color: colors.text, fontFamily: fonts.bold, fontSize: 24 }}>{cardData.card.card_name}</Text>
-                {!!cardData.card.bio && <Text style={{ color: colors.secondaryText, fontFamily: fonts.regular }}>{cardData.card.bio}</Text>}
-                {!!cardData.card.links?.length && (
-                  <PreviewSection title="リンク"><CardLinkList links={cardData.card.links} /></PreviewSection>
-                )}
-                {!!selectedCardName && (
-                  <GlassSurface radius={16} style={{ padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                    <MaterialIcons name="badge" size={24} color={colors.text} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ color: colors.secondaryText, fontFamily: fonts.regular }}>この名刺で交換</Text>
-                      <Text style={{ color: colors.text, fontFamily: fonts.bold }}>{selectedCardName}</Text>
+              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+                <ExchangeCard card={card} width="fill" />
+
+                <View style={styles.profile}>
+                  <AppText variant="display">{card.card_name}</AppText>
+                  {!!card.bio && <AppText variant="body" tone="secondary">{card.bio}</AppText>}
+                  {!!card.links?.length && (
+                    <View style={styles.links}>
+                      {card.links.map((link, index) => (
+                        <Chip key={`${link.url}-${index}`} icon="link" label={link.title || link.url} onPress={() => openLink(link.url)} />
+                      ))}
                     </View>
-                  </GlassSurface>
+                  )}
+                </View>
+
+                {!!giveCardName && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${giveCardName} の名刺を渡す（変える）`}
+                    disabled={myCards.length < 2 || isExchanging || !!received}
+                    onPress={() => setPicking(true)}
+                    style={({ pressed }) => pressed && styles.pressed}>
+                    <GlassSurface radius={radii.field} tone="soft" style={styles.giveRow}>
+                      <MeishiCard uri={imageOf(giveCard)} size="sm" width={40} shadow={false} accessibilityLabel="" />
+                      <AppText variant="body" numberOfLines={1} style={styles.giveText}>
+                        <AppText variant="bodyBold">{giveCardName}</AppText> の名刺を渡す
+                      </AppText>
+                      {myCards.length > 1 && <AppText variant="captionBold" tone="secondary">変える</AppText>}
+                    </GlassSurface>
+                  </Pressable>
                 )}
-                <GlassTextField label="メモ（任意）" placeholder="どこで、どんな話をした？" value={memo} onChangeText={setMemo} multiline maxLength={80} style={{ minHeight: 80, textAlignVertical: 'top', paddingVertical: 12 }} />
-                <Text style={{ color: colors.secondaryText, textAlign: 'right' }}>{memo.length}/80文字</Text>
+
+                <GlassTextField
+                  label="メモ"
+                  placeholder="どこで、どんな話をした？"
+                  value={memo}
+                  onChangeText={setMemo}
+                  multiline
+                  maxLength={80}
+                  style={styles.memo}
+                />
               </ScrollView>
-              <View style={{ paddingHorizontal: 24, paddingBottom: 12 }}>
-                <PrimaryButton label="名刺を交換する" loading={isExchanging} disabled={!!received} onPress={handleExchange} />
+              <View style={styles.footer}>
+                <PrimaryButton label="交換する" loading={isExchanging} disabled={!!received} onPress={handleExchange} />
               </View>
-              {received && <ExchangeReceived visible card={received} sentCardName={selectedCardName} onClose={() => router.dismissTo('/(tabs)/home')} />}
+
+              <Sheet visible={picking} onClose={() => setPicking(false)}>
+                <AppText variant="title">渡す名刺</AppText>
+                <View style={styles.pickList}>
+                  {myCards.map((mine) => {
+                    const selected = mine.id === giveCardId;
+                    return (
+                      <Pressable
+                        key={mine.id}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected }}
+                        accessibilityLabel={mine.card_name}
+                        onPress={() => { setGiveCardId(mine.id); setPicking(false); }}
+                        style={({ pressed }) => [styles.pickRow, pressed && styles.pressed]}>
+                        <MeishiCard uri={imageOf(mine)} size="sm" shadow={false} accessibilityLabel="" />
+                        <AppText variant={selected ? 'bodyBold' : 'body'} numberOfLines={1} style={styles.giveText}>{mine.card_name}</AppText>
+                        {selected && <Icon name="check" size={20} strokeWidth={2} />}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </Sheet>
+
+              {received && (
+                <ExchangeReceived
+                  visible
+                  card={received}
+                  sentCardName={giveCardName}
+                  sentCardImageUri={imageOf(giveCard)}
+                  onClose={() => router.dismissTo('/(tabs)/home')}
+                />
+              )}
             </>
           ) : (
-            <View style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 16 }}>
-              <Text style={{ color: colors.text, textAlign: 'center' }}>名刺情報の読み込みに失敗しました</Text>
+            <View style={styles.failed}>
+              <MeishiCard width="fill" accessibilityLabel="" />
+              <AppText variant="body" tone="secondary" style={styles.center}>名刺を読み込めませんでした</AppText>
               <SecondaryButton label="戻る" onPress={closePreview} />
             </View>
           )}
@@ -138,3 +213,21 @@ export default function CardPreview() {
     </GlassBackground>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  header: { marginTop: spacing.xs },
+  loading: { padding: SCREEN_GUTTER, gap: spacing.md },
+  content: { paddingHorizontal: SCREEN_GUTTER, paddingTop: spacing.sm, paddingBottom: spacing.md, gap: spacing.md },
+  profile: { gap: spacing.xs },
+  links: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.xs },
+  giveRow: { height: 64, paddingHorizontal: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  giveText: { flex: 1 },
+  memo: { minHeight: 96, textAlignVertical: 'top', paddingTop: 14, paddingBottom: 14 },
+  footer: { paddingHorizontal: SCREEN_GUTTER, paddingTop: spacing.xs, paddingBottom: spacing.sm },
+  pickList: { gap: spacing.xxs },
+  pickRow: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  pressed: { opacity: 0.6 },
+  failed: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: SCREEN_GUTTER, gap: spacing.md },
+  center: { textAlign: 'center' },
+});
