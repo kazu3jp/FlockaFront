@@ -86,6 +86,7 @@ before(async () => {
     .bind('legacy-exchange', user.id, 'legacy-card').run();
   await applyMigration(db, '0002_better_auth.sql');
   await applyMigration(db, '0003_exchange_my_card.sql');
+  await applyMigration(db, '0004_idempotency_receipts.sql');
   await db.prepare("INSERT INTO users (id, email, name, email_verified, updated_at) VALUES (?, ?, '', 1, CURRENT_TIMESTAMP)")
     .bind(scanner.id, scanner.email).run();
   await db.prepare(`
@@ -116,6 +117,7 @@ test('health, not found, and CORS preflight keep the existing response', async (
   const preflight = await request('/users/me', { method: 'OPTIONS' });
   assert.equal(preflight.status, 200);
   assert.equal(preflight.headers.get('access-control-allow-origin'), '*');
+  assert.match(preflight.headers.get('access-control-allow-headers'), /Idempotency-Key/i);
   assert.deepEqual(await preflight.json(), {});
 });
 
@@ -184,8 +186,45 @@ test('QR exchanges record each owner’s own card and clear the reference when i
   const qr = await post('/exchanges/qr/generate', { cardId: 'legacy-card' }, ownerHeaders);
   const qrBody = await qr.json();
   assert.equal(qr.status, 200, JSON.stringify(qrBody));
-  const result = await post('/exchanges/qr', { qrData: qrBody.data.qrData, myCardId: 'scanner-card' }, scannerHeaders);
-  assert.equal(result.status, 200, await result.text());
+  const nextQr = await post('/exchanges/qr/generate', { cardId: 'legacy-card' }, ownerHeaders);
+  assert.equal(nextQr.status, 200);
+  const nextQrData = (await nextQr.json()).data.qrData;
+  assert.notEqual(nextQrData, qrBody.data.qrData);
+
+  const scan = { qrData: qrBody.data.qrData, myCardId: 'scanner-card' };
+  const legacyReplies = await Promise.all([
+    post('/exchanges/qr', scan, scannerHeaders),
+    post('/exchanges/qr', { ...scan, qrData: JSON.parse(scan.qrData).token }, scannerHeaders),
+  ]);
+  const legacyResult = await legacyReplies[0].json();
+  assert.equal(legacyReplies[0].status, 200, JSON.stringify(legacyResult));
+  assert.equal(legacyReplies[1].status, 200);
+  assert.deepEqual(await legacyReplies[1].json(), legacyResult);
+
+  const keyedScan = { ...scan, qrData: nextQrData };
+  const requestId = 'qr-operation';
+  const keyedReplies = await Promise.all([
+    post('/exchanges/qr', keyedScan, { ...scannerHeaders, 'Idempotency-Key': requestId }),
+    post('/exchanges/qr', { ...keyedScan, request_id: requestId }, scannerHeaders),
+  ]);
+  const keyedResult = await keyedReplies[0].json();
+  assert.equal(keyedReplies[0].status, 200, JSON.stringify(keyedResult));
+  assert.equal(keyedReplies[1].status, 200);
+  assert.deepEqual(await keyedReplies[1].json(), keyedResult);
+  assert.notEqual(keyedResult.data.exchangeLogId, legacyResult.data.exchangeLogId);
+
+  const sameKeyWithOlderQr = await post('/exchanges/qr', { ...scan, request_id: requestId }, scannerHeaders);
+  assert.equal(sameKeyWithOlderQr.status, 200);
+  assert.deepEqual(await sameKeyWithOlderQr.json(), keyedResult);
+
+  await db.prepare('DELETE FROM qr_exchange_tokens WHERE card_id = ?').bind('legacy-card').run();
+  const retryAfterCleanup = await post('/exchanges/qr', keyedScan, scannerHeaders);
+  assert.equal(retryAfterCleanup.status, 200);
+  assert.deepEqual(await retryAfterCleanup.json(), keyedResult);
+  assert.equal(await db.prepare('SELECT count(*) AS total FROM qr_exchange_logs WHERE scanner_user_id = ?')
+    .bind(scanner.id).first('total'), 2);
+  assert.equal(await db.prepare("SELECT count(*) AS total FROM exchanges WHERE my_card_id = 'scanner-card' OR collected_card_id = 'scanner-card'")
+    .first('total'), 2);
 
   for (const [headers, collectedId, ownId, ownName] of [
     [scannerHeaders, 'legacy-card', 'scanner-card', 'Photography'],
@@ -210,6 +249,32 @@ test('QR exchanges record each owner’s own card and clear the reference when i
   const { data } = await list.json();
   assert.equal(data.collections[0].card.id, 'legacy-card');
   assert.equal(data.collections[0].my_card_id, null);
+});
+
+test('card creation replays the first result for the same user and key', async () => {
+  const headers = {
+    ...authorization((await login(scanner.email, scanner.password)).token),
+    'Idempotency-Key': 'card-operation',
+  };
+  const card = { card_name: 'Idempotent card', image_key: 'cards/first.png' };
+  const replies = await Promise.all([post('/cards', card, headers), post('/cards', card, headers)]);
+  assert.equal(replies[0].status, 201);
+  assert.equal(replies[1].status, 201);
+  const result = await replies[0].json();
+  assert.deepEqual(await replies[1].json(), result);
+  const retry = await post('/cards', { ...card, image_key: 'cards/reuploaded.png' }, headers);
+  assert.equal(retry.status, 201);
+  assert.deepEqual(await retry.json(), result);
+
+  const db = await worker.getD1Database('DB');
+  assert.equal(await db.prepare('SELECT count(*) AS total FROM cards WHERE user_id = ? AND card_name = ?')
+    .bind(scanner.id, card.card_name).first('total'), 1);
+  const otherUser = await post('/cards', card, {
+    ...authorization((await login(user.email, user.password)).token),
+    'Idempotency-Key': headers['Idempotency-Key'],
+  });
+  assert.equal(otherUser.status, 201);
+  assert.notEqual((await otherUser.json()).data.id, result.data.id);
 });
 
 test('direct collection saves the caller’s own card when provided', async () => {
