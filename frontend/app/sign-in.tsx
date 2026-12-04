@@ -1,6 +1,7 @@
-import { GlassTextField, PrimaryButton, SecondaryButton } from '@/components/glass';
-import { AuthCardLayout } from '@/components/layout/AuthCardLayout';
-import { Alert } from 'react-native';
+import { GlassTextField, PrimaryButton, TextButton } from '@/components/glass';
+import { AuthCardLayout, AuthFields } from '@/components/layout/AuthCardLayout';
+import { spacing } from '@/constants/theme';
+import { Alert, StyleSheet, View } from 'react-native';
 import { useAuth } from '@/contexts/AuthContext';
 import { handleCommonNetworkError, showInputError, showUnexpectedErrorAlert } from '@/utils/alert';
 import { errorMessageIncludes } from '@/utils/errors';
@@ -117,35 +118,44 @@ export default function SignIn() {
       footer={
         <>
           <PrimaryButton label="ログイン" onPress={handleSignIn} loading={isLoading} />
-          <SecondaryButton label="新規登録はこちら" onPress={() => router.navigate('/sign-up')} />
+          <TextButton label="新規登録はこちら" onPress={() => router.navigate('/sign-up')} />
         </>
       }
     >
-      <GlassTextField
-        label="メールアドレス"
-        placeholder="sample@example.com"
-        keyboardType="email-address"
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoComplete="email"
-        value={email}
-        onChangeText={setEmail}
-      />
-      <GlassTextField
-        label="パスワード"
-        placeholder="パスワードを入力"
-        password
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoComplete="current-password"
-        value={password}
-        onChangeText={setPassword}
-      />
-      <SecondaryButton
-        label="パスワードを忘れた"
-        style={{ alignSelf: 'flex-end' }}
-        onPress={() => router.push({ pathname: '/forgot-password' })}
-      />
+      <AuthFields>
+        <GlassTextField
+          label="メールアドレス"
+          placeholder="name@example.com"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          value={email}
+          onChangeText={setEmail}
+        />
+        <View>
+          <GlassTextField
+            label="パスワード"
+            password
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="current-password"
+            value={password}
+            onChangeText={setPassword}
+          />
+          <TextButton
+            label="パスワードを忘れた"
+            tone="muted"
+            style={styles.forgot}
+            onPress={() => router.push({ pathname: '/forgot-password' })}
+          />
+        </View>
+      </AuthFields>
     </AuthCardLayout>
   );
 }
+
+const styles = StyleSheet.create({
+  // 入力欄の右端に文字をそろえる（文字ボタンの左右の余白 8 を打ち消す）
+  forgot: { alignSelf: 'flex-end', marginRight: -spacing.xs },
+});

@@ -1,5 +1,5 @@
 import { GlassTextField, PrimaryButton } from '@/components/glass';
-import { AuthCardLayout } from '@/components/layout/AuthCardLayout';
+import { AuthCardLayout, AuthFields } from '@/components/layout/AuthCardLayout';
 import { Alert } from 'react-native';
 import { showInputError } from '@/utils/alert';
 import { apiClient } from '@/utils/api';
@@ -10,6 +10,8 @@ import { useState } from 'react';
 export default function ResetPassword() {
   const params = useLocalSearchParams<{ token?: string | string[] }>();
   const initialToken = typeof params.token === 'string' ? params.token : '';
+  // メールのリンクから開いたときはコードが入っているので、入力欄を出さない
+  const hasLinkToken = initialToken.length > 0;
 
   const [token, setToken] = useState(initialToken);
   const [password, setPassword] = useState('');
@@ -18,7 +20,7 @@ export default function ResetPassword() {
 
   const handleReset = async () => {
     if (!token.trim()) {
-      showInputError('メールに記載されたトークンを入力してください。');
+      showInputError('メールに届いたコードを入力してください。');
       return;
     }
     if (!isPasswordLongEnough(password)) {
@@ -38,7 +40,7 @@ export default function ResetPassword() {
       ]);
     } catch (error) {
       console.error('Reset password failed:', error);
-      Alert.alert('失敗', 'パスワードのリセットに失敗しました。トークンの有効期限を確認してください。');
+      Alert.alert('失敗', 'パスワードのリセットに失敗しました。メールのリンクの有効期限が切れていないか確認してください。');
     } finally {
       setLoading(false);
     }
@@ -46,37 +48,40 @@ export default function ResetPassword() {
 
   return (
     <AuthCardLayout
-      title="パスワードを再設定する"
-      subtitle="メールに記載されたトークンと新しいパスワードを入力してください。"
+      title="新しいパスワード"
+      subtitle="8文字以上で設定してください"
       onBack={() => router.replace('/sign-in')}
-      footer={<PrimaryButton label="パスワードを更新する" onPress={handleReset} loading={loading} />}
+      footer={<PrimaryButton label="更新する" onPress={handleReset} loading={loading} />}
     >
-      <GlassTextField
-        label="メールのトークン"
-        value={token}
-        onChangeText={setToken}
-        autoCapitalize="none"
-        autoCorrect={false}
-      />
-      <GlassTextField
-        label="新しいパスワード"
-        placeholder="8文字以上"
-        value={password}
-        onChangeText={setPassword}
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoComplete="new-password"
-        password
-      />
-      <GlassTextField
-        label="新しいパスワード（確認）"
-        value={confirm}
-        onChangeText={setConfirm}
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoComplete="new-password"
-        password
-      />
+      <AuthFields>
+        {!hasLinkToken && (
+          <GlassTextField
+            label="メールに届いたコード"
+            value={token}
+            onChangeText={setToken}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+        )}
+        <GlassTextField
+          label="パスワード"
+          value={password}
+          onChangeText={setPassword}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="new-password"
+          password
+        />
+        <GlassTextField
+          label="もう一度入力"
+          value={confirm}
+          onChangeText={setConfirm}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="new-password"
+          password
+        />
+      </AuthFields>
     </AuthCardLayout>
   );
 }

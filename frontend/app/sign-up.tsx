@@ -1,7 +1,7 @@
-import { GlassTextField, PrimaryButton, SecondaryButton } from '@/components/glass';
-import { AuthCardLayout } from '@/components/layout/AuthCardLayout';
-import { colors, fonts } from '@/constants/theme';
-import { Alert, Text } from 'react-native';
+import { AppText, GlassTextField, PrimaryButton, TextButton } from '@/components/glass';
+import { AuthCardLayout, AuthFields } from '@/components/layout/AuthCardLayout';
+import { spacing } from '@/constants/theme';
+import { Alert, StyleSheet } from 'react-native';
 import { handleCommonNetworkError, showInputError, showUnexpectedErrorAlert } from '@/utils/alert';
 import { apiClient } from '@/utils/api';
 import { errorMessageIncludes } from '@/utils/errors';
@@ -93,34 +93,41 @@ export default function SignUp() {
       onBack={() => router.canGoBack() ? router.back() : router.replace('/')}
       footer={
         <>
-          <Text style={{ color: colors.mutedText, fontFamily: fonts.regular, textAlign: 'center', fontSize: 12 }}>
+          <AppText variant="caption" tone="muted" style={styles.terms}>
             利用規約とプライバシーポリシーに同意して登録
-          </Text>
+          </AppText>
           <PrimaryButton label="登録する" onPress={handleSignUp} loading={isLoading} />
-          <SecondaryButton label="ログインはこちら" onPress={() => router.navigate('/sign-in')} />
+          <TextButton label="ログインはこちら" onPress={() => router.navigate('/sign-in')} />
         </>
       }
     >
-      <GlassTextField
-        label="メールアドレス"
-        placeholder="sample@example.com"
-        keyboardType="email-address"
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoComplete="email"
-        value={email}
-        onChangeText={setEmail}
-      />
-      <GlassTextField
-        label="パスワード"
-        placeholder="8文字以上"
-        password
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoComplete="new-password"
-        value={password}
-        onChangeText={setPassword}
-      />
+      <AuthFields>
+        <GlassTextField
+          label="メールアドレス"
+          placeholder="name@example.com"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          value={email}
+          onChangeText={setEmail}
+        />
+        <GlassTextField
+          label="パスワード"
+          placeholder="8文字以上"
+          password
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="new-password"
+          value={password}
+          onChangeText={setPassword}
+        />
+      </AuthFields>
     </AuthCardLayout>
   );
 }
+
+const styles = StyleSheet.create({
+  // 同意の一文は主ボタンの上に 16 空けて置く（下の操作の間隔 8 に足す）
+  terms: { textAlign: 'center', marginBottom: spacing.xs },
+});
