@@ -1,13 +1,12 @@
-import { CardFormScreen } from '@/components/card/CardFormScreen';
-import { CardPhoto } from '@/components/card/CardPhoto';
-import { GlassSurface, PrimaryButton } from '@/components/glass';
-import { colors, fonts, radii, spacing } from '@/constants/theme';
+import { CardFormHeader, FormPrimaryButton } from '@/components/card/CardFormScreen';
+import { AppText, Chip, GlassBackground, MeishiCard, Sheet } from '@/components/glass';
+import { SCREEN_GUTTER, spacing } from '@/constants/theme';
 import { apiClient, type CardLink } from '@/utils/api';
 import { getErrorMessage } from '@/utils/errors';
-import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 function readLinks(value?: string): CardLink[] {
   try {
@@ -19,6 +18,7 @@ function readLinks(value?: string): CardLink[] {
   }
 }
 
+/** 作成の最後の確認（モック CreateReview.dc.html）。上に名刺を大きく、下からのシートに名前・ひとこと・リンク */
 export default function CardReview() {
   const { imageUri, name, bio, links: linkParam } = useLocalSearchParams<{
     imageUri?: string;
@@ -43,24 +43,39 @@ export default function CardReview() {
   };
 
   return (
-    <CardFormScreen
-      step={3}
-      title="確認"
-      busy={creating}
-      footer={<PrimaryButton label="作成する" loading={creating} disabled={!imageUri || !name?.trim()} onPress={createCard} />}>
-      <CardPhoto uri={imageUri} />
-      <GlassSurface radius={radii.sheet} style={{ padding: spacing.md, gap: spacing.sm }}>
-        <Text style={{ color: colors.text, fontFamily: fonts.bold, fontSize: 36 }}>{name}</Text>
-        {!!bio && <Text style={{ color: colors.secondaryText, fontFamily: fonts.regular, fontSize: 16 }}>{bio}</Text>}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
-          {links.map((link, index) => (
-            <GlassSurface key={index} radius={radii.pill} style={{ flexDirection: 'row', alignItems: 'center', padding: 8, gap: 6, maxWidth: '100%' }}>
-              <Ionicons name="link-outline" size={16} color={colors.text} />
-              <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.text, fontFamily: fonts.bold }}>{link.title}</Text>
-            </GlassSurface>
-          ))}
+    <GlassBackground variant="create">
+      <Stack.Screen options={{ headerShown: false, gestureEnabled: !creating }} />
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.fill}>
+        <CardFormHeader step={3} busy={creating} floating />
+        <View style={styles.stage}>
+          <MeishiCard uri={imageUri} width="fill" accessibilityLabel="作る名刺" priority="high" />
         </View>
-      </GlassSurface>
-    </CardFormScreen>
+      </SafeAreaView>
+      <Sheet style={styles.sheet}>
+        <ScrollView style={styles.info} contentContainerStyle={styles.infoContent} bounces={false}>
+          <View style={styles.heading}>
+            <AppText variant="display" numberOfLines={2}>{name}</AppText>
+            {!!bio && <AppText variant="body" tone="secondary">{bio}</AppText>}
+          </View>
+          {links.length > 0 && (
+            <View style={styles.links}>
+              {links.map((link, index) => <Chip key={index} icon="link" label={link.title} />)}
+            </View>
+          )}
+        </ScrollView>
+        <FormPrimaryButton style={styles.cta} label="作成する" loading={creating} disabled={!imageUri || !name?.trim()} onPress={createCard} />
+      </Sheet>
+    </GlassBackground>
   );
 }
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  stage: { flex: 1, justifyContent: 'center', paddingHorizontal: SCREEN_GUTTER, paddingBottom: spacing.lg },
+  sheet: { minHeight: 320, maxHeight: '55%' },
+  info: { flexGrow: 0 },
+  infoContent: { gap: spacing.md },
+  heading: { gap: 6 },
+  cta: { marginTop: 'auto' },
+  links: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+});
