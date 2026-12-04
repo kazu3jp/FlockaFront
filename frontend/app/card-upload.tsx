@@ -1,133 +1,95 @@
+import { CardFormScreen } from '@/components/card/CardFormScreen';
 import { pushInputBasicInfo } from '@/components/card/cardUploadFlow';
-import { CARD_ASPECT_RATIO, CARD_HEIGHT_MM, CARD_WIDTH_MM } from '@/constants/card';
-import { APP_BACKGROUND_COLOR } from '@/constants/ui';
-import Entypo from '@expo/vector-icons/Entypo';
-import * as ImageManipulator from 'expo-image-manipulator';
-import * as ImagePicker from "expo-image-picker";
-import { router } from "expo-router";
-import { useState } from "react";
-import { Alert, Image, Pressable, Text, View } from "react-native";
-
-// 出力サイズ（ピクセル）: 名刺サイズ（mm）の10倍 = 910×550px
-const OUTPUT_WIDTH = CARD_WIDTH_MM * 10;
-const OUTPUT_HEIGHT = CARD_HEIGHT_MM * 10;
-
-// 画面上のプレビューサイズ（名刺比率を維持: 350×212px）
-const PREVIEW_STYLE = {
-  width: 350,
-  height: Math.round(350 / CARD_ASPECT_RATIO),
-  aspectRatio: CARD_ASPECT_RATIO,
-};
-
-type PickedImage = {
-  uri: string;
-  /** 概算のファイルサイズ（例: "120KB"）。取得できなければ null */
-  size: string | null;
-};
-
-/** 画像を選んで名刺サイズにクロップ・リサイズ・圧縮する。キャンセル時は null */
-async function pickCardImage(): Promise<PickedImage | null> {
-  const result = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ['images'],
-    allowsEditing: true, // 編集を有効にして強制クロップ
-    aspect: [CARD_WIDTH_MM, CARD_HEIGHT_MM], // 名刺の実際のサイズ比率（91mm × 55mm）
-    quality: 0.8, // 圧縮品質80%
-  });
-
-  if (result.canceled) return null;
-
-  const originalUri = result.assets[0].uri;
-  try {
-    const manipulatedImage = await ImageManipulator.manipulateAsync(
-      originalUri,
-      [{ resize: { width: OUTPUT_WIDTH, height: OUTPUT_HEIGHT } }],
-      {
-        compress: 0.7, // 70%圧縮
-        format: ImageManipulator.SaveFormat.JPEG,
-      }
-    );
-    return { uri: manipulatedImage.uri, size: await getFileSizeLabel(manipulatedImage.uri) };
-  } catch (error) {
-    console.error('Image processing failed:', error);
-    // 処理に失敗した場合は元の画像を使用
-    return { uri: originalUri, size: null };
-  }
-}
-
-/** ファイルサイズを取得（概算） */
-async function getFileSizeLabel(uri: string): Promise<string> {
-  const response = await fetch(uri);
-  const blob = await response.blob();
-  return `${Math.round(blob.size / 1024)}KB`;
-}
+import { pickCardImage } from '@/components/card/pickCardImage';
+import { AppText, Icon, MeishiCard, PrimaryButton, SecondaryButton } from '@/components/glass';
+import { colors, radii, shadows, spacing } from '@/constants/theme';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useCardDraft } from '@/components/card/useCardDraft';
+import { useRef, useState } from 'react';
+import { Alert, StyleSheet, View } from 'react-native';
 
 export default function CardUpload() {
-  const [image, setImage] = useState<PickedImage | null>(null);
+  // 作成の途中は下書きとして端末に残し、アプリを閉じても続きから作れる
+  const { draft: { imageUri: image, name, bio }, ready, update } = useCardDraft();
+  const picking = useRef(false);
+  const [busy, setBusy] = useState(false);
 
-  const pickImage = async () => {
-    const picked = await pickCardImage();
-    if (picked) setImage(picked);
+  const pickImage = async (camera = false) => {
+    if (picking.current || !ready) return;
+    picking.current = true;
+    setBusy(true);
+    try {
+      const picked = await pickCardImage(camera);
+      if (picked) await update({}, picked);
+    } catch {
+      Alert.alert('写真を開けませんでした', 'もう一度お試しください。');
+    } finally {
+      picking.current = false;
+      setBusy(false);
+    }
   };
+
+  const status = !ready ? '下書きを読み込み中…'
+    : busy ? '写真を準備中…'
+      : !image ? '写真を選ぶと次へ進めます'
+        : name.trim() || bio.trim() ? '下書きの続きから作成できます' : undefined;
 
   const handleNext = () => {
     if (!image) {
       Alert.alert("画像が選択されていません", "アップロードする画像を選択してください。");
       return;
     }
-    pushInputBasicInfo({ imageUri: image.uri });
+    pushInputBasicInfo({ imageUri: image });
   };
 
   return (
-    <View className="flex-1 items-center justify-center" style={{ backgroundColor: APP_BACKGROUND_COLOR }}>
-      <View className="text-start mb-10">
-        <Text className="text-xl font-bold">名刺を選択</Text>
-        <Text className="text-gray-400">名刺サイズ（91×55mm）で切り取り・自動調整されます</Text>
-        <Text className="text-gray-400">サポートされている形式: PNG, JPG</Text>
+    <CardFormScreen
+      title="写真"
+      step={0}
+      busy={busy}
+      footer={
+        <>
+          {!!status && <AppText variant="caption" tone="muted" accessibilityLiveRegion="polite" style={styles.status}>{status}</AppText>}
+          <PrimaryButton label="次へ" disabled={!image || busy || !ready} onPress={handleNext} />
+        </>
+      }>
+      {/* 写真の枠（モック CreatePhoto.dc.html）。選んだ写真は名刺の形で真ん中に、下にすりガラスのボタン */}
+      <View style={styles.frame}>
+        <LinearGradient
+          colors={[colors.background, colors.mist]}
+          start={{ x: 0.4, y: 0 }}
+          end={{ x: 0.6, y: 1 }}
+          style={styles.backdrop}
+        />
+        <View style={styles.stage}>
+          {image
+            ? <MeishiCard uri={image} width="fill" accessibilityLabel="選んだ写真" />
+            : (
+              <View style={styles.empty}>
+                <Icon name="camera" size={40} color={colors.mutedText} strokeWidth={1.4} />
+                <AppText variant="caption" tone="muted" style={styles.emptyText}>
+                  名刺の形（91:55）に{'\n'}切り取って使います
+                </AppText>
+              </View>
+            )}
+        </View>
+        <View style={styles.actions}>
+          <SecondaryButton style={styles.action} icon="image" label="ライブラリ" disabled={!ready || busy} onPress={() => pickImage()} />
+          <SecondaryButton style={styles.action} icon="camera" label="カメラ" disabled={!ready || busy} onPress={() => pickImage(true)} />
+        </View>
       </View>
-      <View className="items-center">
-        {image ? (
-          <Image
-            source={{ uri: image.uri }}
-            className="border border-gray-300 rounded-lg"
-            style={PREVIEW_STYLE}
-            resizeMode="cover"
-          />
-        ) : (
-          <Pressable
-            onPress={pickImage}
-            className="flex-col items-center justify-center bg-white border border-gray-300 border-dashed rounded-lg"
-            style={PREVIEW_STYLE}
-          >
-            <Entypo name="image" size={32} color="gray" />
-            <Text className="text-lg font-bold text-gray-400 mt-2">名刺を選択</Text>
-          </Pressable>
-        )}
-        <Text className="text-xs text-gray-500 mt-2">
-          名刺サイズ（91×55mm、910×550px）{image?.size && ` • ${image.size}`}
-        </Text>
-        {image && (
-          <Pressable
-            onPress={pickImage}
-            className="mt-3 px-4 py-2 bg-gray-100 rounded-lg"
-          >
-            <Text className="text-sm text-gray-700">名刺を変更</Text>
-          </Pressable>
-        )}
-      </View>
-      <View className="flex-row gap-4 mt-10 px-4">
-        <Pressable
-          onPress={() => router.back()}
-          className="flex-1 py-3 rounded bg-white items-center justify-center"
-        >
-          <Text className="text-xl font-bold">キャンセル</Text>
-        </Pressable>
-        <Pressable
-          onPress={handleNext}
-          className="flex-1 py-3 rounded bg-black items-center justify-center"
-        >
-          <Text className="text-xl font-bold text-white">次へ</Text>
-        </Pressable>
-      </View>
-    </View>
+    </CardFormScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  // iOS で影が切れないよう、角丸の切り抜きは地のグラデーションだけに付ける
+  frame: { height: 420, borderRadius: radii.panel, backgroundColor: colors.background, ...shadows.cardSmall },
+  backdrop: { ...StyleSheet.absoluteFillObject, borderRadius: radii.panel },
+  stage: { flex: 1, justifyContent: 'center', paddingHorizontal: spacing.sm },
+  empty: { alignItems: 'center', gap: spacing.xs },
+  emptyText: { textAlign: 'center' },
+  actions: { flexDirection: 'row', gap: spacing.xs, padding: spacing.sm, paddingTop: 0 },
+  action: { flex: 1 },
+  status: { textAlign: 'center' },
+});

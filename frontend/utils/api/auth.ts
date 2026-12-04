@@ -4,11 +4,14 @@ import type { LoginResponse, User } from './types';
 
 export function createAuthApi(http: HttpClient) {
   const getCurrentUser = async (): Promise<User | undefined> => {
-    const response = await http.request<User>('/auth/me');
-    if (response.success) {
-      return response.data;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    try {
+      const response = await http.request<User>('/auth/me', { signal: controller.signal });
+      return unwrap(response, 'Failed to get user info');
+    } finally {
+      clearTimeout(timeout);
     }
-    throw new Error(response.error || 'Failed to get user info');
   };
 
   return {

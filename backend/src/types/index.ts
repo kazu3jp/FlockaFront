@@ -68,6 +68,7 @@ export interface UpdateCardRequest {
 }
 
 export interface CreateExchangeRequest {
+  my_card_id?: string | null;
   collected_card_id: string;
   memo?: string;
   location_name?: string;
@@ -93,6 +94,7 @@ export interface MutualExchangeRequest {
 
 // QRコード交換関連
 export interface QRExchangeRequest {
+  request_id?: string;
   qrData: string;
   myCardId: string;
   memo?: string;

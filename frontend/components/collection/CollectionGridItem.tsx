@@ -1,55 +1,55 @@
 import { router } from 'expo-router';
-import { Image, Pressable, View } from 'react-native';
+import { memo } from 'react';
+import { StyleSheet } from 'react-native';
+import { Pressable } from '@/components/glass/Pressable';
+
+import { CardTag, MeishiCard, type MeishiCardSize } from '@/components/glass';
+import { spacing } from '@/constants/theme';
 import { apiClient, type CollectionItem } from '@/utils/api';
 
-type ItemSize = {
-  width: number;
-  imageHeight: number;
-};
-
-const ITEM_MARGIN_STYLE = { marginVertical: 12, marginHorizontal: 6 } as const;
-
-/** コレクションの1枚（タップで詳細へ） */
-export function CollectionGridItem({ item, width, imageHeight }: ItemSize & { item: CollectionItem }) {
+export function CollectionCardImage({ card, size = 'md', priority, transition }: {
+  card: CollectionItem['card'];
+  size?: MeishiCardSize;
+  priority?: 'low' | 'normal' | 'high';
+  /** useImageTransition の値（動きを減らす設定なら 0） */
+  transition?: number;
+}) {
+  const uri = apiClient.resolveCardImageUrl(card.image_url, card.image_key);
   return (
-    <Pressable
-      onPress={() => router.push(`/card-detail?id=${item.id}`)}
-      style={{
-        width,
-        ...ITEM_MARGIN_STYLE,
-        borderWidth: 0,
-        backgroundColor: '#fff',
-        borderRadius: 4,
-        overflow: 'hidden',
-        // shadow for iOS
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.12,
-        shadowRadius: 4,
-        // elevation for Android
-        elevation: 3,
-      }}
-    >
-      <Image
-        source={{ uri: apiClient.resolveCardImageUrl(item.card.image_url, item.card.image_key) }}
-        style={{ width: '100%', height: imageHeight }}
-        resizeMode="cover"
-      />
-    </Pressable>
-  );
-}
-
-/** ページの空き枠を埋めるグレーの枠 */
-export function CollectionGridPlaceholder({ width, imageHeight }: ItemSize) {
-  return (
-    <View
-      style={{
-        width,
-        height: imageHeight,
-        ...ITEM_MARGIN_STYLE,
-        backgroundColor: '#E5E7EB',
-        borderRadius: 10,
-      }}
+    <MeishiCard
+      uri={uri}
+      size={size}
+      width="fill"
+      shadow={size !== 'sm'}
+      priority={priority}
+      transition={transition}
+      accessibilityLabel={`${card.card_name}の名刺画像`}
     />
   );
 }
+
+/** アルバムの 1 枚。左上の黒い小さなラベルは、こちらが交換に使った名刺の名前 */
+export const CollectionGridItem = memo(function CollectionGridItem({ item, showExchangeCard, transition }: {
+  item: CollectionItem;
+  showExchangeCard: boolean;
+  transition?: number;
+}) {
+  const exchangeCard = showExchangeCard ? item.my_card_name : null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${item.card.card_name}の名刺を開く${exchangeCard ? `、${exchangeCard}の名刺で交換` : ''}`}
+      style={({ pressed }) => [styles.cell, pressed && styles.pressed]}
+      onPress={() => router.push({ pathname: '/card-detail', params: { id: item.id } })}
+    >
+      <CollectionCardImage card={item.card} transition={transition} />
+      {!!exchangeCard && <CardTag label={exchangeCard} style={styles.tag} />}
+    </Pressable>
+  );
+});
+
+const styles = StyleSheet.create({
+  cell: { flex: 1 },
+  pressed: { opacity: 0.7, transform: [{ scale: 0.98 }] },
+  tag: { top: spacing.xs, left: spacing.xs },
+});

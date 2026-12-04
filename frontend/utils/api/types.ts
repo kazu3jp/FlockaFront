@@ -99,6 +99,9 @@ export interface QRExchangeLogsResult {
 
 /** コレクション（受け取ったカード）の1件 */
 export interface CollectionItem {
+  my_card_id: string | null;
+  my_card_name: string | null;
+  my_card_image_url: string | null;
   id: string;
   card: Card;
   memo?: string;

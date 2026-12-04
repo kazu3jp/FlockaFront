@@ -1,9 +1,6 @@
-/** ホームの名刺カルーセルに表示する名刺の幅 */
-export const HOME_CARD_WIDTH = 320;
-/**
- * 名刺の高さ（幅 / 1.65）。
- * constants/card の CARD_ASPECT_RATIO（91/55）とは値が少し違うため、見た目を保つために別定義している。
- */
-export const HOME_CARD_HEIGHT = Math.round(HOME_CARD_WIDTH / 1.65);
-/** 名刺同士の間隔 */
+/** ホームの名刺の幅（モック: 326 = 名刺の大） */
+export const HOME_CARD_WIDTH = 326;
+/** 名刺同士の間隔。390 幅で、左右の名刺が 20px だけ覗く */
 export const HOME_CARD_SPACING = 12;
+/** 画面が狭いときも左右に 32 ずつ空ける */
+export const homeCardWidth = (screenWidth: number) => Math.min(HOME_CARD_WIDTH, screenWidth - 64);

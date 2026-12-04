@@ -1,144 +1,136 @@
-import { AuthPrimaryButton, AuthSecondaryButton } from '@/components/form/AuthButtons';
-import { AuthTextField } from '@/components/form/AuthTextField';
-import { PasswordField } from '@/components/form/PasswordField';
-import { AppLogo } from '@/components/layout/AppLogo';
-import { APP_BACKGROUND_COLOR } from '@/constants/ui';
+import { AuthError, AuthField, authError, useAuthSubmission } from '@/components/auth/AuthForm';
+import { usePendingResetEmail } from '@/components/auth/resetEmail';
+import { PrimaryButton, SecondaryButton, TextButton } from '@/components/glass';
+import { AuthCardLayout, AuthFields } from '@/components/layout/AuthCardLayout';
+import { spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
-import { handleCommonNetworkError, showInputError, showUnexpectedErrorAlert } from '@/utils/alert';
-import { errorMessageIncludes } from '@/utils/errors';
-import { getCredentialsInputError } from '@/utils/validation';
-import { router } from 'expo-router';
-import { useState } from "react";
-import { Alert, Pressable, Text, View } from "react-native";
+import { isValidEmail } from '@/utils/validation';
+import * as Haptics from 'expo-haptics';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, View, type TextInput } from 'react-native';
 
 export default function SignIn() {
-  const [email, setEmail] = useState<string>("");
-  const [password, setPassword] = useState<string>("");
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  // 登録・パスワード再設定から来たときは、そのメールアドレスを入れておく
+  const { email: initialEmail } = useLocalSearchParams<{ email?: string }>();
+  const [enteredEmail, setEmail] = useState<string>();
+  const pendingEmail = usePendingResetEmail();
+  const email = enteredEmail ?? initialEmail ?? pendingEmail;
   const { login } = useAuth();
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<{ field: 'email' | 'password' | 'form'; message: string }>();
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const passwordRef = useRef<TextInput>(null);
+  const { loading, submit } = useAuthSubmission();
 
-  /** ログイン失敗時のアラート（上から順に判定する） */
-  const showSignInError = (error: unknown) => {
-    if (!(error instanceof Error)) {
-      showUnexpectedErrorAlert();
+  useEffect(() => {
+    if (initialEmail !== undefined) setEmail(initialEmail);
+  }, [initialEmail]);
+
+  const handleSubmit = () => submit(async () => {
+    const address = email.trim();
+    setError(undefined);
+    setNeedsVerification(false);
+    if (!isValidEmail(address)) {
+      setError({ field: 'email', message: '有効なメールアドレスを入力してください。' });
+      return;
+    }
+    if (!password.trim()) {
+      setError({ field: 'password', message: 'パスワードを入力してください。' });
       return;
     }
 
-    if (errorMessageIncludes(error, 'Please verify your email')) {
-      // メール認証が必要な場合は専用ページに遷移
-      Alert.alert(
-        "メール認証が必要です",
-        "ログインにはメールアドレスの認証が必要です。認証を完了してからログインしてください。",
-        [
-          {
-            text: "認証画面へ",
-            onPress: () => {
-              router.replace({
-                pathname: '/sign-up-auth',
-                params: { email: email.trim() }
-              });
-            }
-          },
-          { text: "キャンセル", style: "cancel" }
-        ]
-      );
-      return;
-    }
-
-    if (errorMessageIncludes(error, 'Invalid email or password')) {
-      Alert.alert(
-        "ログイン失敗",
-        "メールアドレスまたはパスワードが正しくありません。\n\n• パスワードが間違っている可能性があります\n• 大文字・小文字も正確に入力してください\n• アカウントが存在しない可能性があります",
-        [
-          {
-            text: "パスワードを忘れた場合",
-            style: "destructive",
-            onPress: () => {
-              Alert.alert(
-                "パスワードリセット",
-                "パスワードリセット機能は現在準備中です。サポートにお問い合わせください。",
-                [{ text: "OK", style: "default" }]
-              );
-            }
-          },
-          { text: "再入力", style: "default" }
-        ]
-      );
-      return;
-    }
-
-    if (errorMessageIncludes(error, 'Email and password are required')) {
-      showInputError("メールアドレスとパスワードを入力してください。");
-      return;
-    }
-
-    // 接続エラー・タイムアウト・サーバーエラー(500)
-    if (handleCommonNetworkError(error, () => handleSignIn())) return;
-
-    if (errorMessageIncludes(error, '403', 'Forbidden')) {
-      Alert.alert(
-        "アクセスエラー",
-        "アカウントがロックされているか、アクセスが制限されています。",
-        [{ text: "OK", style: "default" }]
-      );
-      return;
-    }
-
-    // その他のエラー
-    Alert.alert(
-      "ログインエラー",
-      "ログインできませんでした。しばらく時間をおいてから再度お試しください。",
-      [{ text: "OK", style: "default" }]
-    );
-  };
-
-  const handleSignIn = async () => {
-    const inputError = getCredentialsInputError(email, password, {
-      bothEmptyMessage: "メールアドレスとパスワードを入力してください。",
-    });
-    if (inputError) {
-      showInputError(inputError);
-      return;
-    }
-
-    setIsLoading(true);
     try {
-      // ログイン成功時はアラートを表示せず、AuthContext が自動的にリダイレクトする
-      await login(email.trim(), password);
-    } catch (error) {
-      console.error('Login error:', error);
-      showSignInError(error);
-    } finally {
-      setIsLoading(false);
+      const user = await login(address, password);
+      if (user.email_verified) {
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        router.replace('/(tabs)/home');
+        return;
+      }
+      router.replace({ pathname: '/sign-up-auth', params: { email: address } });
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message.toLowerCase() : '';
+      if (/verify your email|email not verified|email_not_verified/.test(message)) {
+        setError({ field: 'email', message: 'メールアドレスの確認を完了してからログインしてください。' });
+        setNeedsVerification(true);
+      } else if (/invalid email or password|invalid password|user not found|invalid_email_or_password/.test(message)) {
+        setError({ field: 'password', message: 'メールアドレスまたはパスワードを確認し、未登録の場合は新規登録してください。' });
+      } else {
+        setError({ field: 'form', message: authError(cause, 'ログインできませんでした。時間をおいて再試行してください。') });
+      }
     }
-  };
+  });
 
   return (
-    <View className="flex-1 items-center justify-center" style={{ backgroundColor: APP_BACKGROUND_COLOR }}>
-      <AppLogo />
-      <View className="w-full px-16 mt-4">
-        <AuthTextField
+    <AuthCardLayout
+      title="ログイン"
+      onBack={() => router.canGoBack() ? router.back() : router.replace('/')}
+      footer={
+        <>
+          <PrimaryButton label="ログイン" onPress={handleSubmit} loading={loading} />
+          <TextButton label="新規登録はこちら" disabled={loading} onPress={() => router.navigate('/sign-up')} />
+        </>
+      }
+    >
+      <AuthFields>
+        <AuthField
           label="メールアドレス"
-          placeholder="sample@example.com"
+          placeholder="name@example.com"
           keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="username"
+          textContentType="username"
           value={email}
-          onChangeText={setEmail}
+          onChangeText={(value) => {
+            setEmail(value);
+            setError(undefined);
+            setNeedsVerification(false);
+          }}
+          editable={!loading}
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => passwordRef.current?.focus()}
+          error={error?.field === 'email' ? error.message : undefined}
         />
-        <PasswordField
-          className="mt-6"
-          value={password}
-          onChangeText={setPassword}
-        />
-        <Pressable onPress={() => router.push({ pathname: '/forgot-password' })}>
-          <Text className="text-sm mt-3 text-right text-blue-400">パスワードを忘れた方</Text>
-        </Pressable>
-      </View>
-      <View className='w-full px-16 mt-12'>
-        <AuthPrimaryButton title="ログイン" onPress={handleSignIn} loading={isLoading} />
-      </View>
-      <View className='w-full px-16'>
-        <AuthSecondaryButton title="新規登録はこちら" onPress={() => router.navigate('/sign-up')} />
-      </View>
-    </View>
+        {needsVerification && (
+          <SecondaryButton label="メール確認へ" onPress={() => router.replace({ pathname: '/sign-up-auth', params: { email: email.trim() } })} />
+        )}
+        <View>
+          <AuthField
+            label="パスワード"
+            password
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="current-password"
+            textContentType="password"
+            inputRef={passwordRef}
+            value={password}
+            onChangeText={(value) => {
+              setPassword(value);
+              setError(undefined);
+              setNeedsVerification(false);
+            }}
+            editable={!loading}
+            returnKeyType="go"
+            onSubmitEditing={handleSubmit}
+            error={error?.field === 'password' ? error.message : undefined}
+          />
+          <TextButton
+            label="パスワードを忘れた"
+            tone="muted"
+            style={styles.forgot}
+            disabled={loading}
+            onPress={() => router.push({ pathname: '/forgot-password', params: { email: email.trim() } })}
+          />
+        </View>
+        {error?.field === 'form' && <AuthError message={error.message} />}
+      </AuthFields>
+    </AuthCardLayout>
   );
 }
+
+const styles = StyleSheet.create({
+  // 入力欄の右端に文字をそろえる（文字ボタンの左右の余白 8 を打ち消す）
+  forgot: { alignSelf: 'flex-end', marginRight: -spacing.xs },
+});

@@ -1,37 +1,55 @@
-import type { ReactElement } from 'react';
-import { Pressable, RefreshControlProps, ScrollView, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-type CollectionErrorViewProps = {
-  message: string;
-  onRetry: () => void;
-};
+import { AppText, GlassSurface, Icon, MeishiCard, SecondaryButton, type IconName } from '@/components/glass';
+import { colors, radii, spacing } from '@/constants/theme';
 
-/** 取得エラー時の表示（再試行ボタン付き） */
-export function CollectionErrorView({ message, onRetry }: CollectionErrorViewProps) {
+/**
+ * アルバムが空・見つからない・読み込めないときの表示。
+ * 枠で囲まず、丸いアイコンと 2 行の文で中央に置く。
+ */
+export function CollectionState({ icon = 'album', title, message, actionLabel, onAction }: {
+  icon?: IconName;
+  title: string;
+  message?: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
   return (
-    <View className="flex-1 items-center justify-center px-4">
-      <Text className="text-red-500 text-center mb-4">{message}</Text>
-      <Pressable onPress={onRetry} className="bg-blue-500 px-4 py-2 rounded">
-        <Text className="text-white">再試行</Text>
-      </Pressable>
+    <View style={styles.state} accessibilityLiveRegion="polite">
+      <GlassSurface radius={radii.pill} style={styles.badge}>
+        <Icon name={icon} size={24} />
+      </GlassSurface>
+      <View style={styles.texts}>
+        <AppText variant="bodyBold" style={styles.center}>{title}</AppText>
+        {!!message && <AppText variant="caption" style={styles.center}>{message}</AppText>}
+      </View>
+      {!!actionLabel && !!onAction && <SecondaryButton label={actionLabel} onPress={onAction} />}
     </View>
   );
 }
 
-type CollectionEmptyViewProps = {
-  refreshControl: ReactElement<RefreshControlProps>;
-};
-
-/** まだ1枚も集めていないときの表示（引っぱって更新できる） */
-export function CollectionEmptyView({ refreshControl }: CollectionEmptyViewProps) {
+/** 読み込み中: 月の見出しと 2 列の名刺の形だけを薄く出す */
+export function CollectionSkeleton({ rows = 3 }: { rows?: number }) {
   return (
-    <ScrollView contentContainerStyle={{ flex: 1 }} refreshControl={refreshControl}>
-      <View className="flex-1 items-center justify-center">
-        <Text className="text-gray-500 text-center">
-          まだカードが収集されていません。{'\n'}
-          QR交換でカードを集めてみましょう！
-        </Text>
-      </View>
-    </ScrollView>
+    <View accessible accessibilityLabel="アルバムを読み込み中" accessibilityRole="progressbar" style={styles.skeleton}>
+      <View style={styles.heading} />
+      {Array.from({ length: rows }, (_, index) => (
+        <View key={index} style={styles.row}>
+          <View style={styles.cell}><MeishiCard size="md" width="fill" shadow={false} /></View>
+          <View style={styles.cell}><MeishiCard size="md" width="fill" shadow={false} /></View>
+        </View>
+      ))}
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  state: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
+  badge: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },
+  texts: { gap: spacing.xxs, alignItems: 'center' },
+  center: { textAlign: 'center' },
+  skeleton: { paddingTop: spacing.md, gap: spacing.sm, opacity: 0.7 },
+  heading: { width: 96, height: 18, borderRadius: radii.cardSm, backgroundColor: colors.mist, marginBottom: spacing.xs },
+  row: { flexDirection: 'row', gap: spacing.sm },
+  cell: { flex: 1 },
+});

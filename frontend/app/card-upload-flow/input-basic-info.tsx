@@ -1,71 +1,54 @@
-import { CardPreviewSection } from '@/components/card/CardPreviewSection';
+import { PrimaryButton } from '@/components/glass';
+import { FormField, PhotoThumb } from '@/components/card/CardFormParts';
+import { CardFormScreen } from '@/components/card/CardFormScreen';
 import { pushInputLinks, useInputBasicInfoParams } from '@/components/card/cardUploadFlow';
-import { FlowNavButtons } from '@/components/form/FlowNavButtons';
-import { LabeledTextInput } from '@/components/form/FormTextInput';
-import { KeyboardDismissScrollView } from '@/components/layout/KeyboardDismissScrollView';
-import { showInputError } from '@/utils/alert';
-import { router } from "expo-router";
-import { useState } from "react";
-import { Text, View } from "react-native";
+import { useCardDraft } from '@/components/card/useCardDraft';
+import { useRef } from 'react';
+import type { TextInput } from 'react-native';
+
+const BIO_MAX = 80;
 
 export default function InputBasicInfo() {
   const { imageUri } = useInputBasicInfoParams();
-  const [name, setName] = useState<string>("");
-  const [bio, setBio] = useState<string>("");
-  const hasName = !!name.trim();
-
-  const handleNext = () => {
-    if (!hasName) {
-      showInputError("名前を入力してください。");
-      return;
-    }
-    // 次のページ（SNSリンク設定）に移動
-    pushInputLinks({ imageUri, name, bio });
-  };
+  // 入力は下書きに残す（アプリを閉じても続きから）
+  const { draft: { name, bio }, ready, update } = useCardDraft();
+  const bioInput = useRef<TextInput>(null);
+  const hasName = Boolean(name.trim());
 
   return (
-    <KeyboardDismissScrollView>
-      <View className="p-4">
-        <CardPreviewSection imageUri={imageUri} />
-
-        {/* 名刺情報入力 */}
-        <View className="bg-white rounded-lg p-4 shadow-sm mb-6">
-          <Text className="text-lg font-semibold mb-4">基本情報</Text>
-          <View className="gap-4">
-            <LabeledTextInput
-              label="名前 *"
-              placeholder="趣味の名刺"
-              value={name}
-              onChangeText={setName}
-              maxLength={50}
-            />
-            <LabeledTextInput
-              label={`自己紹介 (${bio.length}/80)`}
-              hint="趣味や一言メッセージなど"
-              placeholder="簡単な自己紹介やプロフィールを入力"
-              value={bio}
-              onChangeText={setBio}
-              multiline
-              numberOfLines={3}
-              maxLength={80}
-              textAlignVertical="top"
-            />
-          </View>
-        </View>
-      </View>
-
-      <FlowNavButtons
-        onBack={() => router.back()}
-        onNext={handleNext}
-        nextLabel="次へ"
-        nextDisabled={!hasName}
+    <CardFormScreen
+      title="名前・ひとこと"
+      step={1}
+      thumbnail={<PhotoThumb uri={imageUri} />}
+      footer={
+        <PrimaryButton
+          label="次へ"
+          disabled={!ready || !hasName || !imageUri}
+          onPress={() => pushInputLinks({ imageUri, name, bio })}
+        />
+      }>
+      <FormField
+        label="名前"
+        value={name}
+        editable={ready}
+        onChangeText={(value) => void update({ name: value })}
+        maxLength={50}
+        returnKeyType="next"
+        submitBehavior="submit"
+        onSubmitEditing={() => bioInput.current?.focus()}
+        hint={!ready || hasName ? undefined : '名前を入れると次へ進めます'}
       />
-
-      {!hasName && (
-        <Text className="text-xs text-gray-500 text-center pb-4">
-          ※ 名前の入力が必要です
-        </Text>
-      )}
-    </KeyboardDismissScrollView>
+      <FormField
+        label="ひとこと"
+        value={bio}
+        {...{ ref: bioInput }}
+        editable={ready}
+        onChangeText={(value) => void update({ bio: value })}
+        multiline
+        maxLength={BIO_MAX}
+        placeholder="写真と散歩が好き"
+        count={{ value: bio.length, max: BIO_MAX }}
+      />
+    </CardFormScreen>
   );
 }

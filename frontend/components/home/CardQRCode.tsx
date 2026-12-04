@@ -1,38 +1,36 @@
-import { ActivityIndicator, Text, View, type ViewStyle } from 'react-native';
+import { AppText, GlassSurface, SecondaryButton } from '@/components/glass';
+import { colors, radii, shadows, spacing } from '@/constants/theme';
+import { memo } from 'react';
+import { ActivityIndicator, StyleSheet } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 
-type CardQRCodeProps = {
-  value: string;
-  isGenerating: boolean;
-  /** 「選択中の名刺の交換用QR」の注記を出すか */
-  showCaption: boolean;
-};
+type Props = { value: string; isGenerating: boolean; onRetry: () => void };
 
-const shadowStyle: ViewStyle = {
-  shadowColor: '#000',
-  shadowOffset: { width: 2, height: 2 },
-  shadowOpacity: 0.15,
-  shadowRadius: 3,
-  elevation: 4,
-};
+/** QR の面の大きさ（モック: 208×208、内側 20） */
+const PANEL = 208;
+const INSET = 20;
+/** 面の縁 1px を除いた内側に収める */
+const QR_SIZE = PANEL - INSET * 2 - 2;
 
-/** 選択中の名刺の交換用QRコード */
-export function CardQRCode({ value, isGenerating, showCaption }: CardQRCodeProps) {
+/** 選択中の名刺の交換用 QR。すりガラスの面 1 枚に直接のせる。出せなかったときは再試行できる。 */
+export const CardQRCode = memo(function CardQRCode({ value, isGenerating, onRetry }: Props) {
   return (
-    <View className="items-center">
+    <GlassSurface radius={radii.panel} style={[styles.panel, shadows.panel]}>
       {isGenerating ? (
-        <View className="w-52 h-52 items-center justify-center bg-white rounded-lg" style={shadowStyle}>
-          <ActivityIndicator size="large" color="#000000" />
-          <Text className="mt-2 text-sm text-gray-600">QR生成中...</Text>
-        </View>
+        <ActivityIndicator accessibilityLabel="QRコードを作っています" color={colors.text} />
+      ) : value ? (
+        <QRCode value={value} size={QR_SIZE} quietZone={0} color={colors.text} backgroundColor="transparent" ecl="M" />
       ) : (
-        <View style={[shadowStyle, { borderRadius: 12 }]}>
-          <View className="bg-white rounded-lg overflow-hidden">
-            <QRCode value={value} size={200} quietZone={20} />
-          </View>
-        </View>
+        <>
+          <AppText variant="caption" style={styles.error}>QRを表示できませんでした</AppText>
+          <SecondaryButton label="再試行" onPress={onRetry} />
+        </>
       )}
-      {showCaption && <Text className="mt-2 text-sm text-gray-600">選択中の名刺の交換用QR</Text>}
-    </View>
+    </GlassSurface>
   );
-}
+});
+
+const styles = StyleSheet.create({
+  panel: { width: PANEL, height: PANEL, padding: INSET, alignItems: 'center', justifyContent: 'center', gap: spacing.xs },
+  error: { textAlign: 'center', paddingHorizontal: spacing.xxs },
+});

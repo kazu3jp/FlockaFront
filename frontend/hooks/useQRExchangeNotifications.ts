@@ -1,60 +1,47 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient, type QRExchangeLog } from '../utils/api';
 
-const CHECK_INTERVAL_MS = 10000;
+const CHECK_INTERVAL_MS = 15_000;
 
-export const useQRExchangeNotifications = () => {
-  const [isChecking, setIsChecking] = useState(false);
+export function useQRExchangeNotifications(enabled: boolean) {
   const [newExchangeLog, setNewExchangeLog] = useState<QRExchangeLog | null>(null);
-  const [showPreview, setShowPreview] = useState(false);
-  // ポーリング制御用の値は再レンダリング不要なので ref で持つ（コールバックを安定させる）
-  const isCheckingRef = useRef(false);
-  const lastCheckTimeRef = useRef(0);
-
-  // 定期実行からはこちらを直接呼ぶ（タイマーのずれで間引きに引っかからないように）
-  const runCheck = useCallback(async () => {
-    if (isCheckingRef.current) return;
-
-    try {
-      isCheckingRef.current = true;
-      setIsChecking(true);
-      lastCheckTimeRef.current = Date.now();
-      const data = await apiClient.getQRExchangeLogs();
-
-      if (data.newLogs > 0 && data.logs.length > 0) {
-        setNewExchangeLog(data.logs[0]); // 最新のログ
-        setShowPreview(true);
-      }
-    } catch {
-      // QR交換ログは必須機能ではないため、エラーは無視する
-    } finally {
-      isCheckingRef.current = false;
-      setIsChecking(false);
-    }
-  }, []);
-
-  // 画面側から呼ばれるチェック。前回から10秒未満ならスキップする
-  const checkForNewExchanges = useCallback(async () => {
-    if (Date.now() - lastCheckTimeRef.current < CHECK_INTERVAL_MS) return;
-    await runCheck();
-  }, [runCheck]);
+  const checking = useRef(false);
+  const nextCheck = useRef(0);
 
   useEffect(() => {
-    const interval = setInterval(runCheck, CHECK_INTERVAL_MS);
-    runCheck();
-    return () => clearInterval(interval);
-  }, [runCheck]);
+    if (!enabled || newExchangeLog) return;
+    let current = true;
+    let timer: ReturnType<typeof setTimeout>;
 
-  const closePreview = useCallback(() => {
-    setShowPreview(false);
-    setNewExchangeLog(null);
-  }, []);
+    async function check() {
+      if (!checking.current && Date.now() >= nextCheck.current) {
+        checking.current = true;
+        try {
+          const { newLogs, logs } = await apiClient.getQRExchangeLogs();
+          // サーバー側で通知済みになるため、移動中に届いた結果も保持する。
+          if (newLogs > 0 && logs.length) setNewExchangeLog(logs[0]);
+        } catch {
+          // 通知の失敗で交換操作を中断しない。
+        } finally {
+          nextCheck.current = Date.now() + CHECK_INTERVAL_MS;
+          checking.current = false;
+        }
+      }
+      if (current) schedule();
+    }
 
-  return {
-    checkForNewExchanges,
-    isChecking,
-    newExchangeLog,
-    showPreview,
-    closePreview,
-  };
-};
+    function schedule() {
+      const delay = checking.current ? CHECK_INTERVAL_MS : Math.max(0, nextCheck.current - Date.now());
+      timer = setTimeout(check, delay);
+    }
+
+    schedule();
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [enabled, newExchangeLog]);
+
+  const closePreview = useCallback(() => setNewExchangeLog(null), []);
+  return { newExchangeLog, showPreview: !!newExchangeLog, closePreview };
+}

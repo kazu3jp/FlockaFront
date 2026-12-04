@@ -1,330 +1,290 @@
-import { LoadingView } from '@/components/layout/LoadingView';
-import { APP_BACKGROUND_COLOR } from '@/constants/ui';
-import { alertAndGoBack, confirmAlert } from '@/utils/alert';
-import { apiClient, type CardLink, type PublicCard, type QRTokenInfo } from '@/utils/api';
-import { getErrorMessage } from '@/utils/errors';
-import { FontAwesome5, MaterialIcons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { ExchangeCard } from '@/components/exchange/ExchangeCard';
 import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  KeyboardAvoidingView,
-  Linking,
-  Platform,
-  ScrollView,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View
-} from 'react-native';
+  AppText, CardBackdrop, Chip, GlassBackground, GlassSurface, GlassTextField, Icon, MeishiCard, PrimaryButton,
+  ScreenHeader, SecondaryButton, Sheet,
+} from '@/components/glass';
+import { KeyboardAvoidingArea, type KeyboardAvoidingAreaHandle } from '@/components/layout/KeyboardAvoidingArea';
+import { ExchangeReceived } from '@/components/QRExchangeLogPreview';
+import { colors, radii, SCREEN_GUTTER, spacing } from '@/constants/theme';
+import { useMyCards } from '@/hooks/useMyCards';
+import { confirmAlert } from '@/utils/alert';
+import { apiClient, type Card, type QRTokenInfo } from '@/utils/api';
+import { useAuth } from '@/contexts/AuthContext';
+import { hasExpired, parseExchangeQR, rememberExchange, wasExchanged } from '@/components/exchange/exchangeQR';
+import { randomUUID } from 'expo-crypto';
+import * as Haptics from 'expo-haptics';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable } from '@/components/glass/Pressable';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-// リンクを開く
+function closePreview() {
+  if (router.canGoBack()) {
+    router.back();
+  } else {
+    router.replace('/(tabs)/home');
+  }
+}
+
 const openLink = (url: string) => {
-  Linking.openURL(url).catch(err => {
-    console.error("Failed to open URL:", err);
-    Alert.alert("エラー", "リンクを開くことができませんでした。");
+  Linking.openURL(url).catch((err) => {
+    console.error('Failed to open URL:', err);
   });
 };
 
-/** 名刺画像（画像がなければ「画像なし」） */
-function PreviewImage({ card }: { card: PublicCard }) {
-  return (
-    <View className="bg-white rounded-lg shadow-sm p-4 mb-4">
-      {(card.image_url || card.image_key) ? (
-        <Image
-          source={{ uri: apiClient.resolveCardImageUrl(card.image_url, card.image_key) }}
-          className="w-full h-48 rounded-lg"
-          resizeMode="contain"
-        />
-      ) : (
-        <View className="w-full h-48 bg-gray-200 rounded-lg flex items-center justify-center">
-          <MaterialIcons name="image" size={48} color="#9CA3AF" />
-          <Text className="text-gray-500 mt-2">画像なし</Text>
-        </View>
-      )}
-    </View>
-  );
-}
-
-/** リンク一覧（タップでブラウザを開く） */
-function PreviewLinks({ links }: { links: CardLink[] }) {
-  return (
-    <View className="bg-white rounded-lg shadow-sm p-4 mb-4">
-      <Text className="text-lg font-semibold text-gray-800 mb-3">リンク</Text>
-      {links.map((link, index) => (
-        <TouchableOpacity
-          key={index}
-          onPress={() => openLink(link.url)}
-          className="flex-row items-center py-3 border-b border-gray-100 last:border-b-0"
-        >
-          <FontAwesome5 name="external-link-alt" size={16} color="#3B82F6" />
-          <View className="ml-3 flex-1">
-            <Text className="font-medium text-gray-800">{link.title}</Text>
-            <Text className="text-sm text-blue-600" numberOfLines={1}>
-              {link.url}
-            </Text>
-          </View>
-          <MaterialIcons name="chevron-right" size={20} color="#9CA3AF" />
-        </TouchableOpacity>
-      ))}
-    </View>
-  );
-}
-
-/** 下部の「キャンセル」「交換」「削除」ボタン */
-function ActionButtons({
-  isExchanging,
-  onCancel,
-  onExchange,
-  onDelete,
-}: {
-  isExchanging: boolean;
-  onCancel: () => void;
-  onExchange: () => void;
-  onDelete: () => void;
-}) {
-  return (
-    <View className="bg-white border-t border-gray-200 px-4 py-4">
-      <View className="flex-row gap-3">
-        <TouchableOpacity
-          onPress={onCancel}
-          className="flex-1 bg-gray-500 py-4 rounded-lg"
-          disabled={isExchanging}
-        >
-          <Text className="text-white text-center font-semibold text-lg">
-            キャンセル
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={onExchange}
-          className="flex-1 bg-blue-600 py-4 rounded-lg"
-          disabled={isExchanging}
-        >
-          {isExchanging ? (
-            <ActivityIndicator size="small" color="white" />
-          ) : (
-            <Text className="text-white text-center font-semibold text-lg">
-              交換
-            </Text>
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={onDelete}
-          className="flex-1 bg-red-600 py-4 rounded-lg"
-        >
-          <Text className="text-white text-center font-semibold text-lg">
-            削除
-          </Text>
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-}
+const imageOf = (card?: Card) => card ? apiClient.resolveCardImageUrl(card.image_url, card.image_key) : undefined;
 
 export default function CardPreview() {
-  const { qrData, selectedCardId } = useLocalSearchParams<{
+  const { qrData, selectedCardId, selectedCardName } = useLocalSearchParams<{
     qrData: string;
     selectedCardId: string;
+    selectedCardName?: string;
   }>();
-
   const [cardData, setCardData] = useState<QRTokenInfo | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [memo, setMemo] = useState('');
   const [isExchanging, setIsExchanging] = useState(false);
+  const [received, setReceived] = useState<Card | null>(null);
+  const exchangePending = useRef(false);
+  const scrollRef = useRef<ScrollView>(null);
 
-  // QRトークン情報を取得
+  const keyboardArea = useRef<KeyboardAvoidingAreaHandle>(null);
+
+  // Android（pan）: 画面の下の方のメモ欄に入ると、キーボードに隠れないよう画面ごと上にずれ、
+  // KeyboardAvoidingArea で下を空けるのと二重になる。入った時点でキーボードの分を先に空け、
+  // メモ欄までスクロールしておく（メモ欄と「交換する」が両方見え、画面はずれない）
+  const prepareMemo = () => {
+    if (Platform.OS !== 'android') return;
+    keyboardArea.current?.reserve();
+    requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: false }));
+  };
+  // 渡す名刺（読み取った時の名刺から、この画面で変えられる）
+  const { cards: myCards } = useMyCards();
+  const [giveCardId, setGiveCardId] = useState(selectedCardId);
+  const [picking, setPicking] = useState(false);
+  const giveCard = myCards.find(({ id }) => id === giveCardId);
+  const giveCardName = giveCard?.card_name ?? selectedCardName ?? '';
+
+  // 再試行で同じ交換を二重に作らないよう、試行ごとの冪等キーと内容を覚える
+  const attempt = useRef<{ qrData: string; cardId: string; key: string; memo: string } | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [exchangeError, setExchangeError] = useState('');
+  const { user } = useAuth();
+  const qr = qrData ? parseExchangeQR(qrData) : null;
+  const qrInvalid = !qr || hasExpired(qr);
+
   useEffect(() => {
-    const fetchCardData = async () => {
-      if (!qrData) {
-        alertAndGoBack("エラー", "QRコードデータが見つかりません。");
-        return;
-      }
-
-      try {
-        setIsLoading(true);
-        setCardData(await apiClient.getQRTokenInfo(qrData));
-      } catch (error) {
-        console.error('Failed to fetch card data:', error);
-        const errorMessage = getErrorMessage(error, 'Unknown error');
-        alertAndGoBack(
-          "名刺情報取得エラー",
-          `名刺情報の取得に失敗しました。\n詳細: ${errorMessage}\n\nQRコードの有効期限が切れている可能性があります。`
-        );
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchCardData();
-  }, [qrData]);
-
-  // 名刺交換処理
-  const handleExchange = async () => {
-    if (!selectedCardId || !qrData) {
-      Alert.alert("エラー", "交換に必要な情報が不足しています。");
+    if (!qrData || qrInvalid) {
+      setCardData(null);
+      setIsLoading(false);
       return;
     }
 
+    let current = true;
+    setIsLoading(true);
+    apiClient.getQRTokenInfo(qrData).then((data) => {
+      if (current) setCardData(data);
+    }).catch(() => {
+      if (current) setCardData(null);
+    }).finally(() => {
+      if (current) setIsLoading(false);
+    });
+    return () => { current = false; };
+  }, [loadAttempt, qrData, qrInvalid]);
+
+  const handleExchange = async () => {
+    if (exchangePending.current || received) return;
+    if (!giveCardId || !qrData || !qr || !cardData || !user) {
+      Alert.alert('エラー', '交換に必要な情報が不足しています。');
+      return;
+    }
+    if (hasExpired(qr)) {
+      setExchangeError('期限切れです。戻って新しいQRを読み取ってください。');
+      return;
+    }
+    // 同じ QR で交換済みなら、もう一度送らずに届いた画面を出す
+    if (wasExchanged(user.id, qr)) {
+      setReceived(cardData.card);
+      return;
+    }
+
+    setExchangeError('');
+    exchangePending.current = true;
+    setIsExchanging(true);
     try {
-      setIsExchanging(true);
-
-      const result = await apiClient.exchangeWithQRCode(
+      if (attempt.current?.qrData !== qrData || attempt.current.cardId !== giveCardId) {
+        attempt.current = {
+          qrData,
+          cardId: giveCardId,
+          key: randomUUID(),
+          memo: memo.trim() || `QRコード交換 (${new Date().toLocaleDateString()})`,
+        };
+      }
+      await apiClient.exchangeWithQRCode(
         qrData,
-        selectedCardId,
-        memo.trim() || `QRコード交換 (${new Date().toLocaleDateString()})`
+        giveCardId,
+        attempt.current.memo,
+        undefined,
+        undefined,
+        undefined,
+        attempt.current.key,
       );
-
-      // 即時交換成功 - 受け取った名刺の詳細を表示
-      const yourNewCardName = result.exchangedCards?.yourNewCard?.card_name || '名刺';
-      const yourSentCardName = result.exchangedCards?.yourCardSent?.card_name || 'あなたの名刺';
-
-      Alert.alert(
-        "交換成功！",
-        `「${yourNewCardName}」を受け取りました！\n\n相手にも「${yourSentCardName}」が送信されました。\n\nコレクションに追加されました。`,
-        [
-          {
-            text: "ホームに戻る",
-            onPress: () => router.replace('/(tabs)/home')
-          }
-        ]
-      );
-    } catch (error) {
-      console.error('Exchange failed:', error);
-      const errorMessage = getErrorMessage(error, 'Unknown error');
-      Alert.alert(
-        "交換エラー",
-        `名刺の交換に失敗しました。\n詳細: ${errorMessage}\n\n再度お試しください。`,
-        [{ text: "OK", style: "default" }]
-      );
+      // 交換結果は簡易データなので、確認済みの名刺情報を引き継ぐ。
+      rememberExchange(user.id, qr);
+      setReceived(cardData.card);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    } catch {
+      setExchangeError('交換できませんでした。通信を確認して再試行してください。');
     } finally {
+      exchangePending.current = false;
       setIsExchanging(false);
     }
   };
 
-  // キャンセル処理
   const handleCancel = () => {
+    if (isExchanging || received) return;
     confirmAlert({
-      title: "交換をキャンセル",
-      message: "名刺の交換をキャンセルしますか？",
-      cancelText: "続ける",
-      confirmText: "キャンセル",
-      onConfirm: () => router.back(),
+      title: '交換をキャンセル',
+      message: '名刺の交換をキャンセルしますか？',
+      cancelText: '続ける',
+      confirmText: 'キャンセル',
+      onConfirm: closePreview,
     });
   };
 
-  // 名刺削除処理
-  const handleDelete = () => {
-    if (!cardData) {
-      Alert.alert("エラー", "削除する名刺情報が見つかりません。");
-      return;
-    }
-
-    confirmAlert({
-      title: "名刺を削除",
-      message: "この名刺をコレクションから削除しますか？",
-      confirmText: "削除",
-      onConfirm: async () => {
-        try {
-          await apiClient.deleteCollection(cardData.cardId);
-          Alert.alert("削除成功", "名刺がコレクションから削除されました。", [
-            { text: "OK", onPress: () => router.replace('/(tabs)/home') }
-          ]);
-        } catch (error) {
-          console.error("Failed to delete card:", error);
-          Alert.alert("削除エラー", "名刺の削除に失敗しました。再度お試しください。");
-        }
-      },
-    });
-  };
-
-  if (isLoading) {
-    return (
-      <LoadingView
-        message="名刺情報を読み込み中..."
-        className="flex-1 justify-center items-center bg-white"
-      />
-    );
-  }
-
-  if (!cardData) {
-    return (
-      <View className="flex-1 justify-center items-center bg-white">
-        <Text className="text-lg text-red-500">名刺情報の読み込みに失敗しました</Text>
-        <TouchableOpacity
-          onPress={() => router.back()}
-          className="mt-4 bg-gray-500 px-6 py-3 rounded-lg"
-        >
-          <Text className="text-white font-medium">戻る</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
-
-  const { card } = cardData;
+  const card = cardData?.card;
 
   return (
-    <KeyboardAvoidingView
-      className="flex-1"
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      style={{ backgroundColor: APP_BACKGROUND_COLOR }}
-    >
-      <ScrollView className="flex-1">
-        {/* ヘッダー */}
-        <View className="bg-white px-4 py-6 border-b border-gray-200">
-          <Text className="text-2xl font-bold text-center text-gray-800">
-            {card.card_name}
-          </Text>
-          <Text className="text-sm text-center text-gray-600 mt-1">
-            名刺プレビュー
-          </Text>
-        </View>
+    <GlassBackground>
+      <Stack.Screen options={{ headerShown: false }} />
+      <CardBackdrop uri={imageOf(cardData?.card)} />
+      <SafeAreaView style={styles.root}>
+        <ScreenHeader onBack={handleCancel} backIcon="close" backLabel="交換をやめる" style={styles.header} />
+        {/* メモを入力中も「交換する」をキーボードの上に出す */}
+        <KeyboardAvoidingArea ref={keyboardArea} style={styles.root}>
+          {isLoading ? (
+            <View style={styles.loading}>
+              <MeishiCard width="fill" accessibilityLabel="名刺を読み込み中" />
+              <ActivityIndicator color={colors.text} />
+            </View>
+          ) : card ? (
+            <>
+              <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+                <ExchangeCard card={card} width="fill" />
 
-        <View className="p-4">
-          <PreviewImage card={card} />
+                <View style={styles.profile}>
+                  <AppText variant="display">{card.card_name}</AppText>
+                  {!!card.bio && <AppText variant="body" tone="secondary">{card.bio}</AppText>}
+                  {!!card.links?.length && (
+                    <View style={styles.links}>
+                      {card.links.map((link, index) => (
+                        <Chip key={`${link.url}-${index}`} icon="link" label={link.title || link.url} onPress={() => openLink(link.url)} />
+                      ))}
+                    </View>
+                  )}
+                </View>
 
-          {/* Bio情報 */}
-          {!!card.bio && (
-            <View className="bg-white rounded-lg shadow-sm p-4 mb-4">
-              <Text className="text-lg font-semibold text-gray-800 mb-2">Bio</Text>
-              <Text className="text-gray-700 leading-6">{card.bio}</Text>
+                {!!giveCardName && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${giveCardName} の名刺を渡す（変える）`}
+                    disabled={myCards.length < 2 || isExchanging || !!received}
+                    onPress={() => setPicking(true)}
+                    style={({ pressed }) => pressed && styles.pressed}>
+                    <GlassSurface radius={radii.field} tone="soft" style={styles.giveRow}>
+                      <MeishiCard uri={imageOf(giveCard)} size="sm" width={40} shadow={false} accessibilityLabel="" />
+                      <AppText variant="body" numberOfLines={1} style={styles.giveText}>
+                        <AppText variant="bodyBold">{giveCardName}</AppText> の名刺を渡す
+                      </AppText>
+                      {myCards.length > 1 && <AppText variant="captionBold" tone="secondary">変える</AppText>}
+                    </GlassSurface>
+                  </Pressable>
+                )}
+
+                <GlassTextField
+                  onFocus={prepareMemo}
+                  label="メモ"
+                  placeholder="どこで、どんな話をした？"
+                  value={memo}
+                  onChangeText={setMemo}
+                  editable={!isExchanging && !received}
+                  multiline
+                  maxLength={80}
+                  style={styles.memo}
+                />
+              </ScrollView>
+              <View style={styles.footer}>
+                {!!exchangeError && (
+                  <AppText variant="caption" tone="danger" accessibilityLiveRegion="polite" style={styles.error}>{exchangeError}</AppText>
+                )}
+                <PrimaryButton label={exchangeError ? '再試行する' : '交換する'} loading={isExchanging} disabled={!!received || qrInvalid} onPress={handleExchange} />
+              </View>
+
+              <Sheet visible={picking} onClose={() => setPicking(false)}>
+                <AppText variant="title">渡す名刺</AppText>
+                <View style={styles.pickList}>
+                  {myCards.map((mine) => {
+                    const selected = mine.id === giveCardId;
+                    return (
+                      <Pressable
+                        key={mine.id}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected }}
+                        accessibilityLabel={mine.card_name}
+                        onPress={() => { setGiveCardId(mine.id); setPicking(false); }}
+                        style={({ pressed }) => [styles.pickRow, pressed && styles.pressed]}>
+                        <MeishiCard uri={imageOf(mine)} size="sm" shadow={false} accessibilityLabel="" />
+                        <AppText variant={selected ? 'bodyBold' : 'body'} numberOfLines={1} style={styles.giveText}>{mine.card_name}</AppText>
+                        {selected && <Icon name="check" size={20} strokeWidth={2} />}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </Sheet>
+
+              {received && (
+                <ExchangeReceived
+                  visible
+                  card={received}
+                  sentCardName={giveCardName}
+                  sentCardImageUri={imageOf(giveCard)}
+                  onClose={() => router.dismissTo('/(tabs)/home')}
+                />
+              )}
+            </>
+          ) : (
+            <View style={styles.failed}>
+              <MeishiCard width="fill" accessibilityLabel="" />
+              <AppText variant="body" tone="secondary" style={styles.center}>
+                {qrInvalid ? 'QRを使えません。戻って新しいQRを読み取ってください。' : '名刺を読み込めませんでした。通信を確認して再試行してください。'}
+              </AppText>
+              {!qrInvalid && <PrimaryButton label="再試行する" onPress={() => setLoadAttempt((value) => value + 1)} style={styles.retry} />}
+              <SecondaryButton label="戻る" onPress={closePreview} />
             </View>
           )}
-
-          {Array.isArray(card.links) && card.links.length > 0 && (
-            <PreviewLinks links={card.links} />
-          )}
-
-          {/* メモ入力 */}
-          <View className="bg-white rounded-lg shadow-sm p-4 mb-6">
-            <Text className="text-lg font-semibold text-gray-800 mb-2">
-              メモ（任意）
-            </Text>
-            <TextInput
-              value={memo}
-              onChangeText={setMemo}
-              placeholder="この名刺についてのメモを80文字以内で入力"
-              multiline
-              maxLength={80}
-              className="border border-gray-300 rounded-lg p-3 h-20 text-gray-700"
-              textAlignVertical="top"
-            />
-            <Text className="text-right text-xs text-gray-500 mt-1">
-              {memo.length}/80文字
-            </Text>
-          </View>
-        </View>
-      </ScrollView>
-
-      <ActionButtons
-        isExchanging={isExchanging}
-        onCancel={handleCancel}
-        onExchange={handleExchange}
-        onDelete={handleDelete}
-      />
-    </KeyboardAvoidingView>
+        </KeyboardAvoidingArea>
+      </SafeAreaView>
+    </GlassBackground>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  header: { marginTop: spacing.xs },
+  loading: { padding: SCREEN_GUTTER, gap: spacing.md },
+  content: { paddingHorizontal: SCREEN_GUTTER, paddingTop: spacing.sm, paddingBottom: spacing.md, gap: spacing.md },
+  profile: { gap: spacing.xs },
+  links: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.xs },
+  giveRow: { height: 64, paddingHorizontal: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  giveText: { flex: 1 },
+  memo: { minHeight: 96, textAlignVertical: 'top', paddingTop: 14, paddingBottom: 14 },
+  footer: { paddingHorizontal: SCREEN_GUTTER, paddingTop: spacing.xs, paddingBottom: spacing.sm },
+  pickList: { gap: spacing.xxs },
+  pickRow: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  pressed: { opacity: 0.6 },
+  failed: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: SCREEN_GUTTER, gap: spacing.md },
+  center: { textAlign: 'center' },
+  error: { marginBottom: spacing.xs },
+  retry: { alignSelf: 'stretch' },
+});

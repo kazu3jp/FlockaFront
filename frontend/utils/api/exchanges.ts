@@ -15,13 +15,13 @@ const QR_TOKEN_INFO_TTL_MS = 30 * 60 * 1000;
 const emptyQRExchangeLogs = (): QRExchangeLogsResult => ({ logs: [], total: 0, newLogs: 0 });
 
 interface CollectionsResponse {
-  collections: {
+  collections: (Pick<CollectionItem, 'my_card_id' | 'my_card_name' | 'my_card_image_url'> & {
     id: string;
     card: Card;
     memo?: string;
-    location: string | null;
+    location: { name: string; latitude: number | null; longitude: number | null } | null;
     collected_at: string;
-  }[];
+  })[];
   total: number;
 }
 
@@ -53,10 +53,12 @@ export function createExchangesApi(http: HttpClient) {
       memo?: string,
       locationName?: string,
       latitude?: number,
-      longitude?: number
+      longitude?: number,
+      idempotencyKey?: string
     ): Promise<QRExchangeResult> {
       const response = await http.request<Omit<QRExchangeResult, 'success'>>('/exchanges/qr', {
         method: 'POST',
+        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
         body: JSON.stringify({
           qrData,
           myCardId,
@@ -108,9 +110,12 @@ export function createExchangesApi(http: HttpClient) {
       if (response.success && response.data) {
         return response.data.collections.map((item) => ({
           id: item.id,
+          my_card_id: item.my_card_id ?? null,
+          my_card_name: item.my_card_name ?? null,
+          my_card_image_url: item.my_card_image_url ?? null,
           card: item.card,
           memo: item.memo,
-          location_name: item.location || undefined,
+          location_name: item.location?.name || undefined,
           created_at: item.collected_at,
         }));
       }
