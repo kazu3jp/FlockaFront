@@ -35,8 +35,8 @@ export function PrimaryButton({ label, loading = false, disabled, style, accessi
         ? <ActivityIndicator color={colors.white} />
         : (
           <View style={styles.content}>
-            {icon && <Icon name={icon} size={20} color={colors.white} strokeWidth={1.8} />}
-            <Text style={[styles.primaryLabel]} numberOfLines={1}>{label}</Text>
+            {icon && <Icon name={icon} size={20} color={disabled === true ? styles.unavailableLabel.color : colors.white} strokeWidth={1.8} />}
+            <Text style={[styles.primaryLabel, disabled === true && styles.unavailableLabel]} numberOfLines={1}>{label}</Text>
           </View>
         )}
     </Pressable>
@@ -145,8 +145,10 @@ const styles = StyleSheet.create({
   },
   content: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs },
   primaryLabel: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 22, color: colors.white, textAlign: 'center' },
-  // 押せない状態: 黒のまま薄く（灰色の帯に見えないよう、地を少し透かす程度）。白い文字は読めるまま
+  // 押せない状態: 地は黒 32%（黒のまま薄く）。白い文字だと約 2.3:1 で読みにくいので、
+  // 文字は黒 70% にする（地の #ADAEB0 に対して約 4.7:1）
   unavailable: { backgroundColor: 'rgba(17,17,19,0.32)' },
+  unavailableLabel: { color: 'rgba(17,17,19,0.7)' },
   pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
   secondaryPressable: { alignSelf: 'center' },
   secondaryFull: { alignSelf: 'stretch' },

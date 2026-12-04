@@ -3,6 +3,7 @@ import {
   AppText, CardBackdrop, Chip, GlassBackground, GlassSurface, GlassTextField, Icon, MeishiCard, PrimaryButton,
   ScreenHeader, SecondaryButton, Sheet,
 } from '@/components/glass';
+import { KeyboardAvoidingArea, type KeyboardAvoidingAreaHandle } from '@/components/layout/KeyboardAvoidingArea';
 import { ExchangeReceived } from '@/components/QRExchangeLogPreview';
 import { colors, radii, SCREEN_GUTTER, spacing } from '@/constants/theme';
 import { useMyCards } from '@/hooks/useMyCards';
@@ -11,7 +12,7 @@ import { apiClient, type Card, type QRTokenInfo } from '@/utils/api';
 import { getErrorMessage } from '@/utils/errors';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Pressable } from '@/components/glass/Pressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -43,6 +44,18 @@ export default function CardPreview() {
   const [isExchanging, setIsExchanging] = useState(false);
   const [received, setReceived] = useState<Card | null>(null);
   const exchangePending = useRef(false);
+  const scrollRef = useRef<ScrollView>(null);
+
+  const keyboardArea = useRef<KeyboardAvoidingAreaHandle>(null);
+
+  // Android（pan）: 画面の下の方のメモ欄に入ると、キーボードに隠れないよう画面ごと上にずれ、
+  // KeyboardAvoidingArea で下を空けるのと二重になる。入った時点でキーボードの分を先に空け、
+  // メモ欄までスクロールしておく（メモ欄と「交換する」が両方見え、画面はずれない）
+  const prepareMemo = () => {
+    if (Platform.OS !== 'android') return;
+    keyboardArea.current?.reserve();
+    requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: false }));
+  };
   // 渡す名刺（読み取った時の名刺から、この画面で変えられる）
   const { cards: myCards } = useMyCards();
   const [giveCardId, setGiveCardId] = useState(selectedCardId);
@@ -117,7 +130,8 @@ export default function CardPreview() {
       <CardBackdrop uri={imageOf(cardData?.card)} />
       <SafeAreaView style={styles.root}>
         <ScreenHeader onBack={handleCancel} backIcon="close" backLabel="交換をやめる" style={styles.header} />
-        <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        {/* メモを入力中も「交換する」をキーボードの上に出す */}
+        <KeyboardAvoidingArea ref={keyboardArea} style={styles.root}>
           {isLoading ? (
             <View style={styles.loading}>
               <MeishiCard width="fill" accessibilityLabel="名刺を読み込み中" />
@@ -125,7 +139,7 @@ export default function CardPreview() {
             </View>
           ) : card ? (
             <>
-              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+              <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
                 <ExchangeCard card={card} width="fill" />
 
                 <View style={styles.profile}>
@@ -158,6 +172,7 @@ export default function CardPreview() {
                 )}
 
                 <GlassTextField
+                  onFocus={prepareMemo}
                   label="メモ"
                   placeholder="どこで、どんな話をした？"
                   value={memo}
@@ -210,7 +225,7 @@ export default function CardPreview() {
               <SecondaryButton label="戻る" onPress={closePreview} />
             </View>
           )}
-        </KeyboardAvoidingView>
+        </KeyboardAvoidingArea>
       </SafeAreaView>
     </GlassBackground>
   );

@@ -122,6 +122,9 @@ node scripts/contact-sheet.mjs <画像のフォルダ> <出力.png> --cols 6 --t
   react-native の `Pressable` のままだと、NativeWind の変換で関数の style が捨てられ、ボタンの地や高さが消える（Web では起きない）。
 - キーボードで下の主ボタンを押し上げる画面は `components/layout/KeyboardAvoidingArea` を使う。
   `KeyboardAvoidingView` の `height` は、edge-to-edge だとキーボードを閉じた後に下に空きが残る。
-  app.json は `softwareKeyboardLayoutMode: pan` なので、入力欄が画面の下の方にある画面（受け取る前のメモなど）には使わない（pan と二重にずれる）。
+  app.json は `softwareKeyboardLayoutMode: pan` なので、入力欄が画面の下の方にある画面（受け取る前のメモなど）では、
+  その欄の `onFocus` で `ref` の `reserve()` を呼び、キーボードが出る前に下を空けておく（pan と二重にずれない）。
+- 同じ画面のまま別の名刺に替わる（詳細を A → B → A と開く）と、Android の expo-image が何も描かなくなることがある。
+  `MeishiCard` と `CardBackdrop` は画像ごとに作り直すようにしてある。画像を直接 `expo-image` で出すときも `key` に URL を付ける。
 - すりガラス（`GlassSurface`）には Android で影（elevation）を付けない。半透明の面に影が透けて灰色の板に見える。`GlassSurface` が自動で外す。
 - モーダルは `statusBarTranslucent navigationBarTranslucent` を付け、下のナビゲーションバーの所まで地を描く。

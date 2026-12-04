@@ -51,9 +51,14 @@ export const MeishiCard = memo(function MeishiCard({
 }: MeishiCardProps) {
   const spec = sizes[size];
   const imageSource = source ?? (uri ? { uri } : null);
-  const [loaded, setLoaded] = useState(false);
-  const [failedSource, setFailedSource] = useState<unknown>(null);
-  const showImage = imageSource !== null && failedSource !== imageSource;
+  // 読み込めた・失敗した画像を「どの画像か」で覚える。真偽値だと、別の名刺に切り替えたときに
+  // 前の画像の「読み込めた」が残り、新しい画像が出るまでプレースホルダーも出ない
+  const sourceKey = imageSource === null ? null
+    : typeof imageSource === 'object' && 'uri' in imageSource ? String(imageSource.uri) : String(imageSource);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const loaded = sourceKey !== null && loadedKey === sourceKey;
+  const showImage = sourceKey !== null && failedKey !== sourceKey;
   const resolvedWidth = width === 'fill' ? '100%' : width ?? spec.width;
   const hasShadow = shadow ?? spec.shadow !== null;
 
@@ -71,15 +76,18 @@ export const MeishiCard = memo(function MeishiCard({
         {(!showImage || !loaded) && <MeishiPlaceholder size={size} />}
         {showImage && (
           <Image
+            // Android の expo-image は、同じ画像の表示で A → B → A と画像を替えると何も描かなくなることがある
+            // （詳細画面が開いたまま別の名刺に替わったとき）。画像ごとに作り直す
+            key={sourceKey ?? undefined}
             source={imageSource}
             style={StyleSheet.absoluteFill}
             contentFit="cover"
             cachePolicy="memory-disk"
-            recyclingKey={typeof imageSource === 'object' && imageSource && 'uri' in imageSource ? String(imageSource.uri) : undefined}
+            recyclingKey={sourceKey ?? undefined}
             transition={180}
             priority={priority}
-            onLoad={() => setLoaded(true)}
-            onError={() => setFailedSource(imageSource)}
+            onLoad={() => setLoadedKey(sourceKey)}
+            onError={() => setFailedKey(sourceKey)}
           />
         )}
       </View>

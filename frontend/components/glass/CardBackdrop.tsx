@@ -13,6 +13,8 @@ export function CardBackdrop({ uri, opacity = 0.12 }: { uri?: string | null; opa
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.base]} aria-hidden>
       <Image
+        // 名刺が替わったら作り直す（MeishiCard と同じく、Android で A → B → A と替えると描かれないことがある）
+        key={uri}
         source={{ uri }}
         style={[StyleSheet.absoluteFill, styles.image, { opacity }]}
         contentFit="cover"
