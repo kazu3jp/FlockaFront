@@ -1,4 +1,5 @@
-import { Image, StyleSheet, View } from 'react-native';
+import { Image } from 'expo-image';
+import { StyleSheet, View } from 'react-native';
 
 import { colors } from '@/constants/theme';
 import { apiClient } from '@/utils/api';
@@ -8,7 +9,7 @@ export function ExchangeCardThumbnail({ imageUrl, imageKey }: { imageUrl?: strin
 
   return (
     <View aria-hidden style={styles.frame}>
-      {uri && <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="contain" />}
+      {uri && <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" recyclingKey={uri} />}
     </View>
   );
 }
