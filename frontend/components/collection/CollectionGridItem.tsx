@@ -1,55 +1,55 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Image, Pressable, View } from 'react-native';
+import { useState } from 'react';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { CARD_ASPECT_RATIO } from '@/constants/card';
+import { colors, fonts, spacing } from '@/constants/theme';
 import { apiClient, type CollectionItem } from '@/utils/api';
 
-type ItemSize = {
-  width: number;
-  imageHeight: number;
-};
+export function CollectionCardImage({ card }: { card: CollectionItem['card'] }) {
+  const uri = apiClient.resolveCardImageUrl(card.image_url, card.image_key);
+  const [failedUri, setFailedUri] = useState<string>();
 
-const ITEM_MARGIN_STYLE = { marginVertical: 12, marginHorizontal: 6 } as const;
+  return (
+    <View style={styles.imageFrame}>
+      {uri && uri !== failedUri ? (
+        <Image
+          accessibilityLabel={`${card.card_name}の名刺画像`}
+          source={{ uri }}
+          style={StyleSheet.absoluteFill}
+          resizeMode="contain"
+          onError={() => setFailedUri(uri)}
+        />
+      ) : (
+        <>
+          <Ionicons name="image-outline" size={24} color={colors.mutedText} />
+          <Text style={styles.fallback} numberOfLines={2}>{card.card_name}</Text>
+        </>
+      )}
+    </View>
+  );
+}
 
-/** コレクションの1枚（タップで詳細へ） */
-export function CollectionGridItem({ item, width, imageHeight }: ItemSize & { item: CollectionItem }) {
+export function CollectionGridItem({ item }: { item: CollectionItem }) {
   return (
     <Pressable
-      onPress={() => router.push(`/card-detail?id=${item.id}`)}
-      style={{
-        width,
-        ...ITEM_MARGIN_STYLE,
-        borderWidth: 0,
-        backgroundColor: '#fff',
-        borderRadius: 4,
-        overflow: 'hidden',
-        // shadow for iOS
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.12,
-        shadowRadius: 4,
-        // elevation for Android
-        elevation: 3,
-      }}
+      accessibilityRole="button"
+      accessibilityLabel={`${item.card.card_name}の名刺を開く`}
+      style={({ pressed }) => [styles.cell, pressed && styles.pressed]}
+      onPress={() => router.push({ pathname: '/card-detail', params: { id: item.id } })}
     >
-      <Image
-        source={{ uri: apiClient.resolveCardImageUrl(item.card.image_url, item.card.image_key) }}
-        style={{ width: '100%', height: imageHeight }}
-        resizeMode="cover"
-      />
+      <CollectionCardImage card={item.card} />
     </Pressable>
   );
 }
 
-/** ページの空き枠を埋めるグレーの枠 */
-export function CollectionGridPlaceholder({ width, imageHeight }: ItemSize) {
-  return (
-    <View
-      style={{
-        width,
-        height: imageHeight,
-        ...ITEM_MARGIN_STYLE,
-        backgroundColor: '#E5E7EB',
-        borderRadius: 10,
-      }}
-    />
-  );
-}
+const styles = StyleSheet.create({
+  cell: { flex: 1 },
+  pressed: { opacity: 0.7 },
+  imageFrame: {
+    width: '100%', aspectRatio: CARD_ASPECT_RATIO, borderRadius: 6, overflow: 'hidden',
+    backgroundColor: colors.mist, alignItems: 'center', justifyContent: 'center', gap: spacing.xs,
+  },
+  fallback: { paddingHorizontal: spacing.xs, fontFamily: fonts.bold, color: colors.text, textAlign: 'center' },
+});
