@@ -1,13 +1,13 @@
-import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CollectionGridItem } from '@/components/collection/CollectionGridItem';
-import { CollectionState } from '@/components/collection/CollectionStates';
+import { CollectionSkeleton, CollectionState } from '@/components/collection/CollectionStates';
 import { ExchangeCardThumbnail } from '@/components/collection/ExchangeCardThumbnail';
-import { GlassBackground, GlassIconButton, GlassSurface, GlassTextField } from '@/components/glass';
-import { colors, fonts, radii, spacing, TAB_BAR_SPACE } from '@/constants/theme';
+import { AppText, GlassBackground, GlassIconButton, GlassSurface, Icon } from '@/components/glass';
+import { colors, radii, SCREEN_GUTTER, spacing, TAB_BAR_SPACE, type as typeScale } from '@/constants/theme';
 import { useCollection } from '@/hooks/useCollection';
 import { useMyCards } from '@/hooks/useMyCards';
 import type { CollectionItem } from '@/utils/api';
@@ -52,66 +52,102 @@ export default function Collection() {
   ), [collection, selectedId, query]);
   const sections = useMemo(() => groupByMonth(filtered), [filtered]);
   const filters = [{ id: null, card_name: 'すべて', image_url: undefined, image_key: undefined }, ...cards];
+  const firstMonth = sections[0]?.title;
+
+  const toggleSearch = () => {
+    setSearchOpen(!searchOpen);
+    setSearch('');
+  };
+
+  // 空のときの表示（読み込み中は名刺の形だけを出す）
+  const emptyState = loading
+    ? <CollectionSkeleton />
+    : error
+      ? <CollectionState icon="refresh" title="アルバムを読み込めませんでした" message={error} actionLabel="もう一度読み込む" onAction={retry} />
+      : query
+        ? <CollectionState icon="search" title="見つかりませんでした" message={`「${search.trim()}」に一致する名刺はありません`} />
+        : selectedId
+          ? <CollectionState title="まだありません" message="この名刺で交換した名刺は、ここに並びます" />
+          : <CollectionState title="まだ名刺がありません" message="交換した名刺は、ここに月ごとに並びます" actionLabel="名刺を交換する" onAction={() => router.navigate('/(tabs)/home')} />;
 
   return (
-    <GlassBackground style={{ paddingTop: top + spacing.sm }}>
+    <GlassBackground style={{ paddingTop: top + spacing.xs }}>
       <View style={styles.header}>
         <View style={styles.heading}>
-          <Text accessibilityRole="header" style={styles.title}>アルバム</Text>
-          {!loading && !error && <Text style={styles.count}>{filtered.length}枚</Text>}
+          <AppText variant="display" accessibilityRole="header">アルバム</AppText>
+          <AppText variant="caption" tone="muted">{loading || error ? ' ' : `${filtered.length}枚`}</AppText>
         </View>
         <GlassIconButton
           accessibilityLabel={searchOpen ? '検索を閉じる' : '名前で検索'}
-          icon={<Ionicons name={searchOpen ? 'close' : 'search-outline'} size={22} color={colors.text} />}
-          onPress={() => {
-            setSearchOpen(!searchOpen);
-            setSearch('');
-          }}
+          name={searchOpen ? 'close' : 'search'}
+          onPress={toggleSearch}
         />
       </View>
+      {searchOpen && (
+        <GlassSurface radius={radii.pill} tone="soft" style={styles.search}>
+          <Icon name="search" size={18} color={colors.mutedText} />
+          <TextInput
+            accessibilityLabel="名前で検索"
+            placeholder="名前で検索"
+            placeholderTextColor={colors.mutedText}
+            value={search}
+            onChangeText={setSearch}
+            autoFocus
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="search"
+            style={styles.searchInput}
+          />
+          {!!search && (
+            <Pressable accessibilityRole="button" accessibilityLabel="入力を消す" hitSlop={8} onPress={() => setSearch('')} style={styles.clear}>
+              <Icon name="close" size={16} color={colors.mutedText} strokeWidth={2} />
+            </Pressable>
+          )}
+        </GlassSurface>
+      )}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filters} contentContainerStyle={styles.filterContent}>
         {filters.map(card => {
           const selected = selectedId === card.id;
-          const Surface = selected ? View : GlassSurface;
+          const content = (
+            <>
+              {card.id !== null && <ExchangeCardThumbnail imageUrl={card.image_url} imageKey={card.image_key} width={18} height={12} />}
+              <AppText variant="captionBold" tone={selected ? 'inverse' : undefined} numberOfLines={1} style={styles.filterName}>
+                {card.card_name}
+              </AppText>
+            </>
+          );
           return (
             <Pressable
               key={card.id ?? 'all'}
-              accessibilityRole="button"
+              accessibilityRole="tab"
+              accessibilityLabel={card.id === null ? 'すべて' : `${card.card_name}の名刺で交換した名刺`}
               accessibilityState={{ selected }}
               onPress={() => setFilterId(card.id)}
+              style={({ pressed }) => pressed && styles.pressed}
             >
-              <Surface style={[styles.filter, selected && styles.activeFilter]}>
-                {card.id !== null && <ExchangeCardThumbnail imageUrl={card.image_url} imageKey={card.image_key} />}
-                <Text numberOfLines={1} style={[styles.filterName, selected && styles.activeFilterName]}>{card.card_name}</Text>
-              </Surface>
+              {selected
+                ? <View style={[styles.filter, styles.activeFilter]}>{content}</View>
+                : <GlassSurface radius={radii.pill} tone="soft" intensity={0} style={styles.filter}>{content}</GlassSurface>}
             </Pressable>
           );
         })}
       </ScrollView>
-      {searchOpen && (
-        <GlassTextField
-          label="名刺の名前"
-          placeholder="名前で検索"
-          value={search}
-          onChangeText={setSearch}
-          autoFocus
-          autoCorrect={false}
-          containerStyle={styles.search}
-        />
-      )}
       <SectionList
         sections={loading || error ? [] : sections}
         keyExtractor={row => row[0].id}
         stickySectionHeadersEnabled={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
+        showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.list}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => {
           void onRefresh();
           void refreshMyCards();
         }} tintColor={colors.text} colors={[colors.text]} />}
         renderSectionHeader={({ section }) => (
-          <Text accessibilityRole="header" style={styles.month}>{section.title}</Text>
+          <AppText variant="bodyBold" accessibilityRole="header" style={[styles.month, section.title === firstMonth && styles.firstMonth]}>
+            {section.title}
+          </AppText>
         )}
         renderItem={({ item: row }) => (
           <View style={styles.row}>
@@ -119,32 +155,36 @@ export default function Collection() {
             {row.length === 1 && <View style={styles.emptyCell} />}
           </View>
         )}
-        ListEmptyComponent={
-          <CollectionState
-            loading={loading}
-            message={error ?? (loading ? 'アルバムを読み込み中…' : query ? '名前に一致する名刺はありません' : selectedId ? 'この名刺で交換した名刺はありません' : 'まだ交換した名刺はありません')}
-            onRetry={error && !loading ? retry : undefined}
-          />
-        }
+        ListEmptyComponent={emptyState}
       />
     </GlassBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { marginHorizontal: spacing.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  heading: { flexShrink: 1 },
-  title: { fontFamily: fonts.bold, fontSize: 28, color: colors.text },
-  count: { fontFamily: fonts.regular, fontSize: 13, color: colors.mutedText },
-  filters: { flexGrow: 0, marginTop: spacing.sm },
-  filterContent: { paddingHorizontal: spacing.md, gap: 6 },
-  filter: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 34, borderRadius: radii.pill },
-  activeFilter: { backgroundColor: colors.text, borderColor: colors.text, borderWidth: 1 },
-  filterName: { maxWidth: 128, fontFamily: fonts.bold, color: colors.text, fontSize: 13 },
-  activeFilterName: { color: colors.white },
-  search: { marginHorizontal: spacing.md, marginTop: spacing.sm },
-  list: { paddingHorizontal: spacing.md, paddingBottom: TAB_BAR_SPACE, flexGrow: 1 },
-  month: { marginTop: spacing.md, marginBottom: spacing.xs, fontFamily: fonts.bold, fontSize: 17, color: colors.text },
-  row: { flexDirection: 'row', gap: spacing.xs, marginBottom: spacing.xs },
+  header: { paddingHorizontal: SCREEN_GUTTER, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: spacing.sm },
+  heading: { flexShrink: 1, gap: 2 },
+  search: {
+    marginHorizontal: SCREEN_GUTTER, marginTop: spacing.sm, height: 44,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingLeft: spacing.sm, paddingRight: spacing.xs,
+  },
+  searchInput: {
+    ...typeScale.body, flex: 1, height: 42,
+    // Web のフォーカス枠を消す（面の縁で十分）
+    ...({ outlineStyle: 'none' } as object),
+  },
+  clear: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
+  filters: { flexGrow: 0, flexShrink: 0, height: 40, marginTop: spacing.sm },
+  filterContent: { paddingHorizontal: SCREEN_GUTTER, gap: spacing.xs, alignItems: 'center' },
+  // モックの絞り込みのピル: 高さ 40・左右 12・名刺の見本 18x12
+  filter: { height: 40, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12 },
+  activeFilter: { borderRadius: radii.pill, backgroundColor: colors.text },
+  filterName: { maxWidth: 128 },
+  pressed: { opacity: 0.6 },
+  // 中身はタブバーの下を通り、最後の行はスクロールの終わりでタブバーの上に出る
+  list: { paddingHorizontal: SCREEN_GUTTER, paddingBottom: TAB_BAR_SPACE, flexGrow: 1 },
+  month: { paddingTop: spacing.sm, paddingBottom: spacing.sm },
+  firstMonth: { paddingTop: spacing.md },
+  row: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.sm },
   emptyCell: { flex: 1 },
 });
