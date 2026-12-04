@@ -1,6 +1,7 @@
 import { Hono, type Handler } from 'hono';
 import { authMiddleware, getCurrentUser } from '../middleware/auth';
 import { cardImageUrl } from '../utils/image';
+import { insertReceipt, readReceipt } from '../utils/idempotency';
 import type { 
   HonoEnv, 
   CreateExchangeRequest, 
@@ -27,15 +28,6 @@ function parseCardExchangeQRData(qrData: string): QRExchangeData | null {
         data.userId && 
         data.token && 
         data.timestamp) {
-      
-      // タイムスタンプの有効性チェック（30分以内）
-      const now = Date.now();
-      const qrTimestamp = data.timestamp;
-      const diffMinutes = (now - qrTimestamp) / (1000 * 60);
-      
-      if (diffMinutes > 30) {
-        return null; // 期限切れ
-      }
       
       return data;
     }
@@ -428,11 +420,6 @@ exchanges.post('/qr/generate', authMiddleware, async (c) => {
       }, 404);
     }
 
-    // 既存のトークンを削除
-    await c.env.DB.prepare(
-      'DELETE FROM qr_exchange_tokens WHERE user_id = ? AND card_id = ?'
-    ).bind(currentUser.userId, cardId).run();
-
     // 新しいトークンを生成
     const token = crypto.randomUUID();
     await c.env.DB.prepare(
@@ -501,196 +488,80 @@ exchanges.post('/qr/generate', authMiddleware, async (c) => {
  */
 exchanges.post('/qr', authMiddleware, async (c) => {
   try {
-    console.log('QR exchange request started');
-    const currentUser = getCurrentUser(c);
-    console.log('Current user:', currentUser.userId);
-    
+    const { userId } = getCurrentUser(c);
+    const db = c.env.DB;
+    const keyHeader = c.req.header('Idempotency-Key')?.trim();
     const body: QRExchangeRequest = await c.req.json();
-    const { qrData, myCardId, memo, location_name, latitude, longitude } = body;
-    console.log('Request body received:', { qrDataType: typeof qrData, myCardId, memo });
+    const { qrData, myCardId, memo, location_name, latitude, longitude, request_id } = body;
+    const key = keyHeader || (typeof request_id === 'string' ? request_id.trim() : '');
 
-    // バリデーション
+    if (key) {
+      const receipt = await readReceipt(db, userId, 'qr-request', key);
+      if (receipt) return c.json(JSON.parse(receipt));
+    }
     if (!qrData || !myCardId) {
-      console.log('Validation failed: missing qrData or myCardId');
-      return c.json({
-        success: false,
-        error: 'QR data and your card ID are required',
-      }, 400);
+      return c.json({ success: false, error: 'QR data and your card ID are required' }, 400);
     }
 
-    // QRデータからトークンとカードIDを抽出
-  let token: string;
-  let cardId: string | null = null;
-    
-    try {
-      console.log('Parsing QR data:', qrData);
-      // qrDataが直接トークンの場合（BLEなど）
-      if (typeof qrData === 'string' && !qrData.startsWith('{')) {
-        token = qrData;
-        console.log('QR data is direct token (opaque)');
-      } else {
-        console.log('QR data is JSON format, parsing with parseCardExchangeQRData');
-        const qrContent = parseCardExchangeQRData(qrData);
-        if (!qrContent) {
-          console.log('parseCardExchangeQRData returned null');
-          return c.json({
-            success: false,
-            error: 'Invalid or expired QR code format',
-          }, 400);
-        }
-        token = qrContent.token;
-        cardId = qrContent.cardId;
-        console.log('Parsed QR content:', qrContent);
+    const isOpaqueToken = typeof qrData === 'string' && !qrData.startsWith('{');
+    const qrContent = isOpaqueToken ? null : parseCardExchangeQRData(qrData);
+    const token = isOpaqueToken ? qrData : qrContent?.token;
+    if (typeof token !== 'string' || !token) {
+      return c.json({ success: false, error: 'Invalid or expired QR code format' }, 400);
+    }
+
+    // Both keyed and legacy retries share the receipt for a scanned token.
+    const replay = async () => {
+      if (key) {
+        const receipt = await readReceipt(db, userId, 'qr-request', key);
+        if (receipt) return receipt;
       }
-    } catch (error) {
-      console.error('QR data parsing error:', error);
-      return c.json({
-        success: false,
-        error: 'Invalid QR code format',
-      }, 400);
-    }
+      const receipt = await readReceipt(db, userId, 'qr-token', token);
+      if (!receipt || !key) return receipt;
 
-  console.log('Extracted token and cardId (pre-validate):', { token, cardId });
-
-    // QRコードトークンの有効性をチェック
-    console.log('Checking QR token validity');
-    const qrToken = await c.env.DB.prepare(
-      'SELECT * FROM qr_exchange_tokens WHERE token = ? AND expires_at > datetime("now")'
-    ).bind(token).first();
-
-    if (!qrToken) {
-      console.log('QR token not found or expired');
-      return c.json({
-        success: false,
-        error: 'QR code token is invalid or expired',
-      }, 400);
-    }
-    console.log('QR token is valid:', qrToken);
-
-    // 直接トークンのみを受け取った場合（BLEなど）、DBのトークン行からcardIdを補完
-    try {
-  if (!cardId && qrToken && (qrToken as any).card_id) {
-        cardId = (qrToken as any).card_id as string;
-        console.log('cardId derived from qrToken.card_id:', cardId);
+      // Remember a key first supplied on a retry of an already completed scan.
+      try {
+        await insertReceipt(db, userId, 'qr-request', key, receipt).run();
+        return receipt;
+      } catch (error) {
+        const keyedReceipt = await readReceipt(db, userId, 'qr-request', key);
+        if (keyedReceipt) return keyedReceipt;
+        throw error;
       }
-    } catch (e) {
-      console.warn('Failed to derive cardId from qrToken:', e);
+    };
+
+    const receipt = await replay();
+    if (receipt) return c.json(JSON.parse(receipt));
+
+    if (qrContent && Date.now() - qrContent.timestamp > 30 * 60 * 1000) {
+      return c.json({ success: false, error: 'Invalid or expired QR code format' }, 400);
+    }
+    const qrToken = await db.prepare(
+      "SELECT card_id FROM qr_exchange_tokens WHERE token = ? AND expires_at > datetime('now')"
+    ).bind(token).first<{ card_id: string }>();
+
+    if (!qrToken || (qrContent && qrContent.cardId !== qrToken.card_id)) {
+      return c.json({ success: false, error: 'QR code token is invalid or expired' }, 400);
     }
 
-    // 相手のカード情報を取得
-    if (!cardId) {
-      return c.json({ success: false, error: 'Card ID could not be determined from token' }, 400);
-    }
-    console.log('Fetching target card:', cardId);
-    const otherCard = await c.env.DB.prepare(
+    const otherCard = await db.prepare(
       'SELECT * FROM cards WHERE id = ?'
-    ).bind(cardId).first() as Card | null;
-
+    ).bind(qrToken.card_id).first<Card>();
     if (!otherCard) {
-      console.log('Target card not found');
-      return c.json({
-        success: false,
-        error: 'Target card not found',
-      }, 404);
+      return c.json({ success: false, error: 'Target card not found' }, 404);
     }
-    console.log('Target card found:', otherCard);
-
-    // 自分のカード情報を取得
-    console.log('Fetching my card:', myCardId);
-    const myCard = await c.env.DB.prepare(
+    const myCard = await db.prepare(
       'SELECT * FROM cards WHERE id = ? AND user_id = ?'
-    ).bind(myCardId, currentUser.userId).first() as Card | null;
-
+    ).bind(myCardId, userId).first<Card>();
     if (!myCard) {
-      console.log('My card not found or not owned');
-      return c.json({
-        success: false,
-        error: 'Your card not found or not owned by you',
-      }, 404);
+      return c.json({ success: false, error: 'Your card not found or not owned by you' }, 404);
     }
-    console.log('My card found:', myCard);
-
-    // 同じユーザー同士の交換を防ぐ
-    if (otherCard.user_id === currentUser.userId) {
-      console.log('Attempted self exchange');
-      return c.json({
-        success: false,
-        error: 'Cannot exchange cards with yourself',
-      }, 400);
+    if (otherCard.user_id === userId) {
+      return c.json({ success: false, error: 'Cannot exchange cards with yourself' }, 400);
     }
 
-    // 既に双方が持っている場合はスキップ（重複防止）
-    const existingMyCollection = await c.env.DB.prepare(
-      'SELECT id FROM exchanges WHERE owner_user_id = ? AND collected_card_id = ?'
-    ).bind(currentUser.userId, otherCard.id).first();
-
-    const existingOtherCollection = await c.env.DB.prepare(
-      'SELECT id FROM exchanges WHERE owner_user_id = ? AND collected_card_id = ?'
-    ).bind(otherCard.user_id, myCard.id).first();
-
-    console.log('Exchange preparation complete');
-
-    // 即時双方向交換を実行
-    const exchangeId1 = crypto.randomUUID();
-    const exchangeId2 = crypto.randomUUID();
     const logId = crypto.randomUUID();
-
-    // トランザクション的な処理（D1はトランザクションをサポートしていないため、逐次実行）
-    const exchangeResults: string[] = [];
-
-    // 1. 読み取り者 -> QR生成者のカードをコレクション
-    if (!existingMyCollection) {
-      const result1 = await c.env.DB.prepare(
-        'INSERT INTO exchanges (id, owner_user_id, collected_card_id, my_card_id, memo, location_name, latitude, longitude) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-      ).bind(
-        exchangeId1,
-        currentUser.userId,
-        otherCard.id,
-        myCard.id,
-        memo || `QR交換: ${otherCard.card_name}`,
-        location_name || null,
-        latitude || null,
-        longitude || null
-      ).run();
-      exchangeResults.push('Scanner -> QR Owner card collected');
-    }
-
-    // 2. QR生成者 -> 読み取り者のカードをコレクション
-    if (!existingOtherCollection) {
-      const result2 = await c.env.DB.prepare(
-        'INSERT INTO exchanges (id, owner_user_id, collected_card_id, my_card_id, memo, location_name, latitude, longitude) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-      ).bind(
-        exchangeId2,
-        otherCard.user_id,
-        myCard.id,
-        otherCard.id,
-        `QR交換: ${currentUser.userId}から`,
-        location_name || null,
-        latitude || null,
-        longitude || null
-      ).run();
-      exchangeResults.push('QR Owner -> Scanner card collected');
-    }
-
-    // 3. QR交換ログを記録（リアルタイム通知用）
-    const logResult = await c.env.DB.prepare(
-      'INSERT INTO qr_exchange_logs (id, qr_owner_user_id, scanner_user_id, scanner_card_id, qr_card_id, memo, location_name, latitude, longitude, notified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    ).bind(
-      logId,
-      otherCard.user_id, // QRコード生成者
-      currentUser.userId, // QRコード読み込み者
-      myCard.id, // 読み込み者のカード
-      otherCard.id, // QRコードのカード
-      memo || `${myCard.card_name} とのQR交換`,
-      location_name || null,
-      latitude || null,
-      longitude || null,
-      0 // 未通知
-    ).run();
-
-    console.log('Exchange and log insert results:', { exchangeResults, logResult });
-
-    return c.json({
+    const response = {
       success: true,
       message: 'QR exchange completed successfully',
       data: {
@@ -707,14 +578,48 @@ exchanges.post('/qr', authMiddleware, async (c) => {
             name: myCard.card_name,
           },
         },
-        location: location_name ? {
-          name: location_name,
-          latitude,
-          longitude,
-        } : null,
+        location: location_name ? { name: location_name, latitude, longitude } : null,
         message: 'QR交換が完了しました。相手にもあなたのカードが送信されました。',
       },
-    });
+    };
+
+    const responseJson = JSON.stringify(response);
+    const statements = [insertReceipt(db, userId, 'qr-token', token, responseJson)];
+    if (key) statements.push(insertReceipt(db, userId, 'qr-request', key, responseJson));
+
+    const collectCard = `
+      INSERT INTO exchanges (id, owner_user_id, collected_card_id, my_card_id, memo, location_name, latitude, longitude)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (owner_user_id, collected_card_id) DO NOTHING
+    `;
+    const location = [location_name || null, latitude ?? null, longitude ?? null] as const;
+    statements.push(
+      db.prepare(collectCard).bind(
+        crypto.randomUUID(), userId, otherCard.id, myCard.id,
+        memo || `QR交換: ${otherCard.card_name}`, ...location
+      ),
+      db.prepare(collectCard).bind(
+        crypto.randomUUID(), otherCard.user_id, myCard.id, otherCard.id,
+        `QR交換: ${userId}から`, ...location
+      ),
+      db.prepare(`
+        INSERT INTO qr_exchange_logs
+          (id, qr_owner_user_id, scanner_user_id, scanner_card_id, qr_card_id, memo, location_name, latitude, longitude, notified)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+      `).bind(
+        logId, otherCard.user_id, userId, myCard.id, otherCard.id,
+        memo || `${myCard.card_name} とのQR交換`, ...location
+      ),
+    );
+
+    try {
+      await db.batch(statements);
+    } catch (error) {
+      const receipt = await replay();
+      if (receipt) return c.json(JSON.parse(receipt));
+      throw error;
+    }
+    return c.json(response);
   } catch (error) {
     console.error('QR exchange error:', error);
     if (error instanceof Error) {

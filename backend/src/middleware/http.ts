@@ -3,7 +3,7 @@ import { createMiddleware } from 'hono/factory';
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, Idempotency-Key',
 };
 
 // 既存クライアントとの互換性のため、プリフライトは 200 と JSON を返す。
