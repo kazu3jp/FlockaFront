@@ -1,27 +1,37 @@
+import {
+  ZenKakuGothicNew_400Regular,
+  ZenKakuGothicNew_500Medium,
+  ZenKakuGothicNew_700Bold,
+} from '@expo-google-fonts/zen-kaku-gothic-new';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, Image, View } from 'react-native';
+import { useEffect } from 'react';
+import { Image, View } from 'react-native';
 import 'react-native-reanimated';
 
 import { APP_BACKGROUND_COLOR } from '@/constants/ui';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { useColorScheme } from '@/hooks/useColorScheme';
 
+void SplashScreen.preventAutoHideAsync().catch(() => {});
+
 export default function RootLayout() {
   const colorScheme = useColorScheme();
-  const [loaded] = useFonts({
+  const [loaded, fontError] = useFonts({
     SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
+    ZenKakuGothicNew_400Regular,
+    ZenKakuGothicNew_500Medium,
+    ZenKakuGothicNew_700Bold,
   });
 
-  if (!loaded) {
-    return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" />
-      </View>
-    );
-  }
+  useEffect(() => {
+    if (loaded || fontError) void SplashScreen.hideAsync().catch(() => {});
+  }, [loaded, fontError]);
+
+  if (!loaded && !fontError) return null;
 
   return (
     <View style={{ flex: 1, backgroundColor: APP_BACKGROUND_COLOR }}>

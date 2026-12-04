@@ -1,55 +1,96 @@
-import { Tabs } from 'expo-router';
-import React from 'react';
-import { Platform } from 'react-native';
-
-import { HapticTab } from '@/components/HapticTab';
-import { IconSymbol } from '@/components/ui/IconSymbol';
-import TabBarBackground from '@/components/ui/TabBarBackground';
-import { Colors } from '@/constants/Colors';
-import { useColorScheme } from '@/hooks/useColorScheme';
+import { GlassSurface } from '@/components/glass';
+import { colors, fonts, radii, shadows, spacing } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
-import AntDesign from '@expo/vector-icons/AntDesign';
+import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import { PlatformPressable } from '@react-navigation/elements';
+import { useLinkBuilder } from '@react-navigation/native';
+import { Tabs } from 'expo-router';
+import { StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+const TAB_BAR_HEIGHT = 64;
+const TAB_BAR_BOTTOM = 28;
+
+const tabs = [
+  { name: 'correction', title: 'アルバム', icon: 'albums-outline' },
+  { name: 'home', title: '交換', icon: 'swap-horizontal-outline' },
+  { name: 'my-page', title: 'マイページ', icon: 'person-circle-outline' },
+] as const;
+
+export const unstable_settings = { initialRouteName: 'home' };
+
+function FloatingTabBar({ state, navigation, insets }: BottomTabBarProps) {
+  const { buildHref } = useLinkBuilder();
+
+  return (
+    <View pointerEvents="box-none" style={[styles.container, { bottom: Math.max(TAB_BAR_BOTTOM, insets.bottom) }]}>
+      <GlassSurface radius={radii.pill} style={styles.bar}>
+        {tabs.map(({ name, title, icon }) => {
+          const route = state.routes.find((item) => item.name === name);
+          if (!route) return null;
+
+          const selected = state.routes[state.index]?.key === route.key;
+          return (
+            <PlatformPressable
+              key={route.key}
+              href={buildHref(route.name, route.params)}
+              accessibilityRole="tab"
+              accessibilityLabel={title}
+              accessibilityState={{ selected }}
+              onPress={() => {
+                const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+                if (!selected && !event.defaultPrevented) navigation.navigate(route.name, route.params);
+              }}
+              onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
+              style={[styles.tab, selected && styles.selected]}>
+              <Ionicons name={icon} size={22} color={selected ? colors.white : colors.mutedText} />
+              {selected && <Text numberOfLines={1} style={styles.label}>{title}</Text>}
+            </PlatformPressable>
+          );
+        })}
+      </GlassSurface>
+    </View>
+  );
+}
 
 export default function TabLayout() {
-  const colorScheme = useColorScheme();
+  const insets = useSafeAreaInsets();
 
   return (
     <Tabs
+      initialRouteName="home"
       screenOptions={{
-        tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tabIconSelected,
-        tabBarInactiveTintColor: Colors[colorScheme ?? 'light'].tabIconDefault,
         headerShown: false,
-        tabBarButton: HapticTab,
-        tabBarBackground: TabBarBackground,
-        tabBarStyle: Platform.select({
-          ios: {
-            // Use a transparent background on iOS to show the blur effect
-            position: 'absolute',
-          },
-          default: {},
-        }),
-      }}>
-      <Tabs.Screen
-        name="correction"
-        options={{
-          title: 'コレクション',
-          tabBarIcon: ({ color }) => <AntDesign name="book" size={24} color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="home"
-        options={{
-          title: 'ホーム',
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="house.fill" color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="my-page"
-        options={{
-          title: 'マイページ',
-          tabBarIcon: ({ color, size }) => <Ionicons name="person-circle-outline" size={size} color={color} />,
-        }}
-      />
+        sceneStyle: {
+          backgroundColor: colors.background,
+          paddingBottom: TAB_BAR_HEIGHT + Math.max(TAB_BAR_BOTTOM, insets.bottom),
+        },
+      }}
+      tabBar={(props) => <FloatingTabBar {...props} />}>
+      {tabs.map(({ name, title }) => <Tabs.Screen key={name} name={name} options={{ title }} />)}
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  container: { position: 'absolute', left: spacing.md, right: spacing.md },
+  bar: {
+    ...shadows.floating,
+    height: TAB_BAR_HEIGHT,
+    paddingHorizontal: spacing.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+  },
+  tab: {
+    minWidth: 48,
+    height: 48,
+    borderRadius: radii.pill,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+  },
+  selected: { paddingHorizontal: spacing.sm, backgroundColor: colors.text },
+  label: { color: colors.white, fontFamily: fonts.bold, fontSize: 13, flexShrink: 1 },
+});

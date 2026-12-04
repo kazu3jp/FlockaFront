@@ -1,5 +1,7 @@
+import { colors } from './theme';
+
 /** 画面全体で使っている背景色 */
-export const APP_BACKGROUND_COLOR = '#ecebeb';
+export const APP_BACKGROUND_COLOR = colors.background;
 
 /**
  * プルトゥリフレッシュの色（Android: colors / iOS: tintColor）。
