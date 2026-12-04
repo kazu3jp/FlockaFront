@@ -1,38 +1,26 @@
-import { ActivityIndicator, Text, View, type ViewStyle } from 'react-native';
+import { GlassSurface } from '@/components/glass';
+import { colors, fonts } from '@/constants/theme';
+import { ActivityIndicator, Text } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 
-type CardQRCodeProps = {
-  value: string;
-  isGenerating: boolean;
-  /** 「選択中の名刺の交換用QR」の注記を出すか */
-  showCaption: boolean;
-};
-
-const shadowStyle: ViewStyle = {
-  shadowColor: '#000',
-  shadowOffset: { width: 2, height: 2 },
-  shadowOpacity: 0.15,
-  shadowRadius: 3,
-  elevation: 4,
-};
+type Props = { value: string; isGenerating: boolean; cardName: string };
 
 /** 選択中の名刺の交換用QRコード */
-export function CardQRCode({ value, isGenerating, showCaption }: CardQRCodeProps) {
+export function CardQRCode({ value, isGenerating, cardName }: Props) {
   return (
-    <View className="items-center">
+    <GlassSurface radius={28} style={{ width: 220, minHeight: 208, padding: 12, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
       {isGenerating ? (
-        <View className="w-52 h-52 items-center justify-center bg-white rounded-lg" style={shadowStyle}>
-          <ActivityIndicator size="large" color="#000000" />
-          <Text className="mt-2 text-sm text-gray-600">QR生成中...</Text>
-        </View>
+        <ActivityIndicator accessibilityLabel="QRコード生成中" color={colors.text} />
+      ) : value ? (
+        <QRCode value={value} size={168} quietZone={12} />
       ) : (
-        <View style={[shadowStyle, { borderRadius: 12 }]}>
-          <View className="bg-white rounded-lg overflow-hidden">
-            <QRCode value={value} size={200} quietZone={20} />
-          </View>
-        </View>
+        <Text style={{ color: colors.secondaryText, fontFamily: fonts.regular }}>QRコードを生成できませんでした</Text>
       )}
-      {showCaption && <Text className="mt-2 text-sm text-gray-600">選択中の名刺の交換用QR</Text>}
-    </View>
+      {!!value && (
+        <Text numberOfLines={1} style={{ color: colors.secondaryText, fontFamily: fonts.regular }}>
+          {cardName} の交換用QR
+        </Text>
+      )}
+    </GlassSurface>
   );
 }

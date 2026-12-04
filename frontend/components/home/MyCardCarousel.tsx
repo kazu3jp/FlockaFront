@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Dimensions, FlatList, View, type ListRenderItem } from 'react-native';
+import { FlatList, View, useWindowDimensions, type ListRenderItem } from 'react-native';
 import { LoadingView } from '@/components/layout/LoadingView';
 import type { Card } from '@/utils/api';
 import { AddCardButton } from './AddCardButton';
@@ -21,6 +21,7 @@ const Separator = () => <View style={{ width: HOME_CARD_SPACING }} />;
 
 /** 横スクロールの名刺一覧（先頭は「新しい名刺を作成」ボタン） */
 export function MyCardCarousel({ cards, selectedId, onSelect, isLoading }: MyCardCarouselProps) {
+  const { width } = useWindowDimensions();
   const items = useMemo<CarouselItem[]>(
     () => [{ type: 'add' }, ...cards.map((card) => ({ type: 'card' as const, card }))],
     [cards]
@@ -37,8 +38,7 @@ export function MyCardCarousel({ cards, selectedId, onSelect, isLoading }: MyCar
   }
 
   // 左右の余白（名刺が画面中央に来るように）
-  const screenWidth = Dimensions.get('window').width;
-  const sideMargin = (screenWidth - HOME_CARD_WIDTH) / 2;
+  const sideMargin = Math.max(0, (width - HOME_CARD_WIDTH) / 2);
   // 各名刺が中央に来る位置
   const snapOffsets = items.map((_, index) => index * ITEM_WIDTH);
 
@@ -58,18 +58,22 @@ export function MyCardCarousel({ cards, selectedId, onSelect, isLoading }: MyCar
       className="max-h-72"
       data={items}
       horizontal
+      nestedScrollEnabled
       keyExtractor={(item) => (item.type === 'add' ? 'add' : item.card.id)}
       renderItem={renderItem}
       extraData={selectedId}
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={{
-        paddingLeft: sideMargin - HOME_CARD_SPACING / 2,
-        paddingRight: sideMargin - HOME_CARD_SPACING / 2,
+        paddingHorizontal: sideMargin,
       }}
       ItemSeparatorComponent={Separator}
       snapToOffsets={snapOffsets}
       decelerationRate="fast"
       pagingEnabled={false}
+      onMomentumScrollEnd={({ nativeEvent }) => {
+        const item = items[Math.round(nativeEvent.contentOffset.x / ITEM_WIDTH)];
+        if (item?.type === 'card' && item.card.id !== selectedId) onSelect(item.card.id);
+      }}
       initialScrollIndex={items.length > 1 ? 1 : 0} // 最初の名刺を中央に表示
       getItemLayout={(_, index) => ({
         length: ITEM_WIDTH,

@@ -2,33 +2,30 @@ import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 import { apiClient } from '@/utils/api';
 
-const INITIAL_QR_VALUE = 'Hello, QR Code!';
+type GeneratedCode = { cardId: string; value: string };
 
-/** 選択中の名刺の交換用QRコードを、名刺が変わるたびに生成する */
+/** 名刺が切り替わった直後に、前の名刺の QR を表示しない。 */
 export function useCardQRCode(cardId: string | null) {
-  const [qrValue, setQrValue] = useState(INITIAL_QR_VALUE);
-  const [isGeneratingQR, setIsGeneratingQR] = useState(false);
+  const [code, setCode] = useState<GeneratedCode | null>(null);
 
   useEffect(() => {
     if (!cardId) return;
+    let current = true;
 
-    const generate = async () => {
-      try {
-        setIsGeneratingQR(true);
-        const qrData = await apiClient.generateQRCode(cardId);
-        setQrValue(qrData.qrData);
-      } catch (error) {
-        console.error('Failed to generate QR code:', error);
-        Alert.alert('QRコード生成エラー', 'QRコードの生成に失敗しました。再度お試しください。', [
-          { text: 'OK', style: 'default' },
-        ]);
-      } finally {
-        setIsGeneratingQR(false);
-      }
-    };
+    apiClient.generateQRCode(cardId).then(({ qrData }) => {
+      if (current) setCode({ cardId, value: qrData });
+    }).catch((error: unknown) => {
+      if (!current) return;
+      console.error('QRコードの生成に失敗しました', error);
+      setCode({ cardId, value: '' });
+      Alert.alert('QRコード生成エラー', 'QRコードの生成に失敗しました。再度お試しください。');
+    });
 
-    generate();
+    return () => { current = false; };
   }, [cardId]);
 
-  return { qrValue, isGeneratingQR };
+  return {
+    qrValue: code?.cardId === cardId ? code?.value ?? '' : '',
+    isGeneratingQR: cardId !== null && code?.cardId !== cardId,
+  };
 }
