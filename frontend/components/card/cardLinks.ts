@@ -17,7 +17,13 @@ export function withUrlScheme(url: string): string {
 
 /** スキームのあとに実際のURLがあるか（https:// だけ・短すぎるURLは不可） */
 export function hasUrlBody(url: string): boolean {
-  return url !== 'https://' && url !== 'http://' && url.length > 8;
+  if (/\s/.test(url)) return false;
+  const match = /^https?:\/\/([^/?#]+)(?:[/?#]|$)/i.exec(url);
+  if (!match) return false;
+  const [hostname, port] = match[1].split(':');
+  if (match[1].split(':').length > 2 || (port !== undefined && (!/^\d+$/.test(port) || Number(port) > 65535))) return false;
+  const labels = hostname.replace(/\.$/, '').split('.');
+  return labels.length > 1 && labels.every((label) => /^[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?$/u.test(label));
 }
 
 /** タイトルとURLの両方が入っているリンクか */

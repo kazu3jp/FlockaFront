@@ -1,18 +1,21 @@
 import { CARD_ASPECT_RATIO } from '@/constants/card';
 import { colors, radii } from '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
-import { Image, StyleSheet, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, type ImageSource } from 'expo-image';
+import { useReducedMotion } from 'react-native-reanimated';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 export function CardPhoto({ uri, fallbackSource, style }: {
   uri?: string | null;
-  fallbackSource?: ImageSourcePropType;
+  fallbackSource?: number | ImageSource;
   style?: StyleProp<ViewStyle>;
 }) {
+  const reduceMotion = useReducedMotion();
   const source = uri ? { uri } : fallbackSource;
   return (
     <View style={[styles.frame, style]}>
       {source ? (
-        <Image source={source} style={styles.image} resizeMode="cover" accessibilityLabel="名刺画像" />
+        <Image source={source} style={styles.image} contentFit="cover" cachePolicy="memory-disk" transition={reduceMotion ? 0 : 220} accessibilityLabel="名刺画像" />
       ) : (
         <Ionicons name="image-outline" size={32} color={colors.mutedText} />
       )}
