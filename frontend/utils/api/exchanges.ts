@@ -19,7 +19,7 @@ interface CollectionsResponse {
     id: string;
     card: Card;
     memo?: string;
-    location: string | null;
+    location: { name: string; latitude: number | null; longitude: number | null } | null;
     collected_at: string;
   })[];
   total: number;
@@ -113,7 +113,7 @@ export function createExchangesApi(http: HttpClient) {
           my_card_image_url: item.my_card_image_url ?? null,
           card: item.card,
           memo: item.memo,
-          location_name: item.location || undefined,
+          location_name: item.location?.name || undefined,
           created_at: item.collected_at,
         }));
       }
