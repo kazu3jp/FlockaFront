@@ -1,6 +1,7 @@
 import { AppText, GlassSurface, Icon, MeishiCard } from '@/components/glass';
 import { colors, radii, spacing } from '@/constants/theme';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Pressable } from '@/components/glass/Pressable';
 
 type Props = {
   cardName: string;

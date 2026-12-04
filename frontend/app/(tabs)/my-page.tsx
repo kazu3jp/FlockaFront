@@ -6,7 +6,8 @@ import { useMyCards } from '@/hooks/useMyCards';
 import { confirmAlert } from '@/utils/alert';
 import { apiClient } from '@/utils/api';
 import { router } from 'expo-router';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable } from '@/components/glass/Pressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const createCard = () => router.push('/create-card');

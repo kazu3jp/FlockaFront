@@ -1,7 +1,7 @@
-import { CardFormScreen, FormPrimaryButton } from '@/components/card/CardFormScreen';
+import { CardFormScreen } from '@/components/card/CardFormScreen';
 import { pushInputBasicInfo } from '@/components/card/cardUploadFlow';
 import { pickCardImage } from '@/components/card/pickCardImage';
-import { AppText, Icon, MeishiCard, SecondaryButton } from '@/components/glass';
+import { AppText, Icon, MeishiCard, PrimaryButton, SecondaryButton } from '@/components/glass';
 import { colors, radii, shadows, spacing } from '@/constants/theme';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
@@ -31,7 +31,7 @@ export default function CardUpload() {
     <CardFormScreen
       title="写真"
       step={0}
-      footer={<FormPrimaryButton label="次へ" disabled={!image} onPress={handleNext} />}>
+      footer={<PrimaryButton label="次へ" disabled={!image} onPress={handleNext} />}>
       {/* 写真の枠（モック CreatePhoto.dc.html）。選んだ写真は名刺の形で真ん中に、下にすりガラスのボタン */}
       <View style={styles.frame}>
         <LinearGradient

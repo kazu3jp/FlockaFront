@@ -2,7 +2,8 @@ import { ExchangeWithChip } from '@/components/exchange/ExchangeWithChip';
 import { Icon, StepDots } from '@/components/glass';
 import { colors, radii, spacing } from '@/constants/theme';
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Pressable } from '@/components/glass/Pressable';
 
 type Props = {
   cardName: string;

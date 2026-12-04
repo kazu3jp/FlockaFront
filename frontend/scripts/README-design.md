@@ -115,3 +115,13 @@ node scripts/contact-sheet.mjs <画像のフォルダ> <出力.png> --cols 6 --t
 - **Android 固有の見え方**: Web と iOS は背景ぼかし（backdrop-filter / BlurView）を使い、Android はぼかし無しで白 72% の面になる。
   Android の見え方はエミュレーターで確かめる（Web では再現しない）。
 - ハプティクス・通知・近くの人（BLE）は Web では動かない。
+
+## Android で気をつけること（Pixel 9 / Expo Go で確認）
+
+- `Pressable` の `style` に関数（`({ pressed }) => ...`）を渡すときは `@/components/glass/Pressable` を使う。
+  react-native の `Pressable` のままだと、NativeWind の変換で関数の style が捨てられ、ボタンの地や高さが消える（Web では起きない）。
+- キーボードで下の主ボタンを押し上げる画面は `components/layout/KeyboardAvoidingArea` を使う。
+  `KeyboardAvoidingView` の `height` は、edge-to-edge だとキーボードを閉じた後に下に空きが残る。
+  app.json は `softwareKeyboardLayoutMode: pan` なので、入力欄が画面の下の方にある画面（受け取る前のメモなど）には使わない（pan と二重にずれる）。
+- すりガラス（`GlassSurface`）には Android で影（elevation）を付けない。半透明の面に影が透けて灰色の板に見える。`GlassSurface` が自動で外す。
+- モーダルは `statusBarTranslucent navigationBarTranslucent` を付け、下のナビゲーションバーの所まで地を描く。

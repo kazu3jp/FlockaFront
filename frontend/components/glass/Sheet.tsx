@@ -63,7 +63,7 @@ function SheetModal({ visible, onClose, children }: { visible: boolean; onClose?
 
   if (!mounted) return null;
   return (
-    <Modal transparent visible statusBarTranslucent animationType="none" onRequestClose={onClose}>
+    <Modal transparent visible statusBarTranslucent navigationBarTranslucent animationType="none" onRequestClose={onClose}>
       <View style={styles.modalRoot}>
         <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, { opacity: progress }]}>
           <Pressable accessibilityLabel="閉じる" accessibilityRole="button" style={StyleSheet.absoluteFill} onPress={onClose} />

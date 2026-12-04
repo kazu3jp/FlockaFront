@@ -1,6 +1,6 @@
 import { ExchangeCard } from '@/components/exchange/ExchangeCard';
 import {
-  AppText, Chip, GlassBackground, GlassSurface, GlassTextField, Icon, MeishiCard, PrimaryButton,
+  AppText, CardBackdrop, Chip, GlassBackground, GlassSurface, GlassTextField, Icon, MeishiCard, PrimaryButton,
   ScreenHeader, SecondaryButton, Sheet,
 } from '@/components/glass';
 import { ExchangeReceived } from '@/components/QRExchangeLogPreview';
@@ -11,7 +11,8 @@ import { apiClient, type Card, type QRTokenInfo } from '@/utils/api';
 import { getErrorMessage } from '@/utils/errors';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable } from '@/components/glass/Pressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 function closePreview() {
@@ -113,6 +114,7 @@ export default function CardPreview() {
   return (
     <GlassBackground>
       <Stack.Screen options={{ headerShown: false }} />
+      <CardBackdrop uri={imageOf(cardData?.card)} />
       <SafeAreaView style={styles.root}>
         <ScreenHeader onBack={handleCancel} backIcon="close" backLabel="交換をやめる" style={styles.header} />
         <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

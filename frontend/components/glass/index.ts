@@ -1,5 +1,6 @@
 export * from './AppText';
 export * from './Buttons';
+export * from './CardBackdrop';
 export * from './Chip';
 export * from './GlassBackground';
 export * from './GlassIconButton';

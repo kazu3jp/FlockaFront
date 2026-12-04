@@ -1,8 +1,9 @@
-import { AppText, GlassBackground, GlassIconButton, PrimaryButton, StepDots, type ButtonProps } from '@/components/glass';
+import { AppText, GlassBackground, GlassIconButton, StepDots } from '@/components/glass';
 import { colors, SCREEN_GUTTER, spacing } from '@/constants/theme';
 import { router, Stack } from 'expo-router';
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { KeyboardAvoidingArea } from '@/components/layout/KeyboardAvoidingArea';
+import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 /** 作成の手順の数（写真 → 名前・ひとこと → リンク → 確認） */
@@ -34,7 +35,7 @@ export function CardFormHeader({ step, busy, floating = false, style }: {
         onPress={leave}
       />
       {step !== undefined && (
-        <StepDots count={CARD_FORM_STEPS} current={step} style={floating ? styles.floatingDots : undefined} />
+        <StepDots progress count={CARD_FORM_STEPS} current={step} style={floating ? styles.floatingDots : undefined} />
       )}
       <View style={styles.headerSpacer} />
     </View>
@@ -60,7 +61,7 @@ export function CardFormScreen({ title, step, thumbnail, children, footer, busy 
       <Stack.Screen options={{ headerShown: false, gestureEnabled: !busy }} />
       <SafeAreaView style={styles.fill}>
         <CardFormHeader step={step} busy={busy} />
-        <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingArea style={styles.fill}>
           <ScrollView
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
@@ -74,19 +75,12 @@ export function CardFormScreen({ title, step, thumbnail, children, footer, busy 
             <View style={styles.body}>{children}</View>
             {footer && <View style={styles.footer}>{footer}</View>}
           </ScrollView>
-        </KeyboardAvoidingView>
+        </KeyboardAvoidingArea>
       </SafeAreaView>
     </GlassBackground>
   );
 }
 
-/**
- * 作成・編集の主ボタン。押せないときは濃い灰色の帯にせず、黒を薄く（30%）して下がって見せる。
- * 押せない理由は、ボタンではなく欄の下に小さく出す。
- */
-export function FormPrimaryButton({ disabled, style, ...props }: ButtonProps) {
-  return <PrimaryButton {...props} disabled={disabled} style={[disabled && styles.primaryOff, style as StyleProp<ViewStyle>]} />;
-}
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
@@ -109,5 +103,4 @@ const styles = StyleSheet.create({
   title: { flexShrink: 1 },
   body: { marginTop: spacing.md, gap: spacing.md },
   footer: { marginTop: 'auto', paddingTop: spacing.lg, gap: spacing.xs },
-  primaryOff: { opacity: 0.3 },
 });

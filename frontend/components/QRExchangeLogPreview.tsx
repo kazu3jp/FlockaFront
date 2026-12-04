@@ -1,9 +1,9 @@
-import { Modal, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Dimensions, Modal, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ExchangeCard } from '@/components/exchange/ExchangeCard';
-import { AppText, GlassBackground, GlassSurface, Icon, MeishiCard, PrimaryButton } from '@/components/glass';
+import { AppText, CardBackdrop, GlassBackground, GlassSurface, Icon, MeishiCard, PrimaryButton } from '@/components/glass';
 import { radii, SCREEN_GUTTER, spacing } from '@/constants/theme';
-import type { Card, QRExchangeLog } from '@/utils/api';
+import { apiClient, type Card, type QRExchangeLog } from '@/utils/api';
 
 type ReceivedProps = {
   visible: boolean;
@@ -18,8 +18,10 @@ type ReceivedProps = {
 export function ExchangeReceived({ visible, onClose, card, sentCardName, sentCardImageUri }: ReceivedProps) {
   const { width } = useWindowDimensions();
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <GlassBackground>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+      {/* Android でタブの画面から出すと、モーダルの中身がナビゲーションバーの分だけ短くなることがあるので、画面の高さに合わせる */}
+      <GlassBackground style={Platform.OS === 'android' && { minHeight: Dimensions.get('screen').height }}>
+        <CardBackdrop uri={apiClient.resolveCardImageUrl(card.image_url, card.image_key)} />
         <SafeAreaView style={styles.root}>
           <View style={styles.body}>
             <GlassSurface radius={radii.pill} style={styles.check}>
@@ -29,7 +31,7 @@ export function ExchangeReceived({ visible, onClose, card, sentCardName, sentCar
               <AppText variant="title">名刺が届きました</AppText>
               {!!sentCardName && (
                 <View style={styles.sentTo}>
-                  <MeishiCard uri={sentCardImageUri} size="sm" width={26} shadow={false} accessibilityLabel="" />
+                  <MeishiCard uri={sentCardImageUri} size="xs" accessibilityLabel="" />
                   <AppText variant="caption">
                     <AppText variant="captionBold">{sentCardName}</AppText> の名刺に
                   </AppText>

@@ -1,5 +1,5 @@
-import { CardFormHeader, FormPrimaryButton } from '@/components/card/CardFormScreen';
-import { AppText, Chip, GlassBackground, MeishiCard, Sheet } from '@/components/glass';
+import { CardFormHeader } from '@/components/card/CardFormScreen';
+import { AppText, Chip, GlassBackground, MeishiCard, PrimaryButton, Sheet } from '@/components/glass';
 import { SCREEN_GUTTER, spacing } from '@/constants/theme';
 import { apiClient, type CardLink } from '@/utils/api';
 import { getErrorMessage } from '@/utils/errors';
@@ -54,7 +54,7 @@ export default function CardReview() {
       <Sheet style={styles.sheet}>
         <ScrollView style={styles.info} contentContainerStyle={styles.infoContent} bounces={false}>
           <View style={styles.heading}>
-            <AppText variant="display" numberOfLines={2}>{name}</AppText>
+            <AppText variant="hero" numberOfLines={2}>{name}</AppText>
             {!!bio && <AppText variant="body" tone="secondary">{bio}</AppText>}
           </View>
           {links.length > 0 && (
@@ -63,7 +63,7 @@ export default function CardReview() {
             </View>
           )}
         </ScrollView>
-        <FormPrimaryButton style={styles.cta} label="作成する" loading={creating} disabled={!imageUri || !name?.trim()} onPress={createCard} />
+        <PrimaryButton style={styles.cta} label="作成する" loading={creating} disabled={!imageUri || !name?.trim()} onPress={createCard} />
       </Sheet>
     </GlassBackground>
   );

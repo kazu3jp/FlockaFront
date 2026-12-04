@@ -1,6 +1,7 @@
 import { colors, radii, shadows } from '@/constants/theme';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type PressableProps } from 'react-native';
+import { StyleSheet, View, type PressableProps } from 'react-native';
+import { Pressable } from './Pressable';
 
 import { GlassSurface, type GlassTone } from './GlassSurface';
 import { Icon, type IconName } from './Icon';

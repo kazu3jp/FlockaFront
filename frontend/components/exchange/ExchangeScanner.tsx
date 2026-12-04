@@ -1,11 +1,11 @@
-import { AppText, GlassIconButton, GlassSurface } from '@/components/glass';
+import { AppText, GlassIconButton, GlassSurface, SecondaryButton } from '@/components/glass';
 import { colors, radii, shadows, spacing } from '@/constants/theme';
 import { CameraView, scanFromURLAsync, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Alert, AppState, Linking, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Alert, AppState, Linking, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { ExchangeWithChip } from './ExchangeWithChip';
 
 type Props = {
@@ -35,7 +35,7 @@ export function ScannerFrame({ children, style }: { children?: ReactNode; style?
   return (
     <View style={[styles.frame, shadows.card, style]}>
       <LinearGradient
-        colors={[colors.secondaryText, colors.text]}
+        colors={[colors.cameraFrom, colors.cameraTo]}
         start={{ x: 0.2, y: 0 }}
         end={{ x: 0.8, y: 1 }}
         style={StyleSheet.absoluteFill}
@@ -101,15 +101,14 @@ export function ExchangeScanner({ cardId, cardName, cardImageUri, onSelectCard, 
           <Guide dim>
             <View style={styles.permission}>
               <AppText variant="body" tone="inverse" style={styles.center}>カメラの許可が必要です</AppText>
-              <Pressable
-                accessibilityRole="button"
+              <SecondaryButton
+                tone="onDark"
+                label={permission.canAskAgain ? 'カメラを許可する' : '設定を開く'}
                 onPress={() => {
                   if (permission.canAskAgain) void requestPermission();
                   else void Linking.openSettings();
                 }}
-                style={({ pressed }) => [styles.allow, pressed && styles.pressed]}>
-                <AppText variant="captionBold">{permission.canAskAgain ? 'カメラを許可する' : '設定を開く'}</AppText>
-              </Pressable>
+              />
             </View>
           </Guide>
         )}
@@ -155,7 +154,7 @@ export function ExchangeScanner({ cardId, cardName, cardImageUri, onSelectCard, 
 }
 
 const styles = StyleSheet.create({
-  frame: { flex: 1, minHeight: 420, borderRadius: radii.panel, overflow: 'hidden', backgroundColor: colors.text },
+  frame: { flex: 1, minHeight: 420, borderRadius: radii.panel, overflow: 'hidden', backgroundColor: colors.cameraTo },
   guideArea: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   guide: { width: GUIDE, maxWidth: '80%', aspectRatio: 1, borderRadius: GUIDE_RADIUS, justifyContent: 'center', alignItems: 'center' },
   // 枠の外を暗くする（枠の中はそのまま見せる）
@@ -176,8 +175,5 @@ const styles = StyleSheet.create({
   chipSlot: { flexShrink: 1 },
   buttons: { flexDirection: 'row', gap: spacing.xs },
   permission: { alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.xs },
-  // 暗い枠の上では、すりガラスのボタンが濁るので白いピルにする
-  allow: { height: 44, paddingHorizontal: spacing.md, borderRadius: radii.pill, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
-  pressed: { opacity: 0.7 },
   center: { textAlign: 'center' },
 });

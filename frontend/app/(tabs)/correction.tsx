@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, TextInput, View } from 'react-native';
+import { RefreshControl, ScrollView, SectionList, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable } from '@/components/glass/Pressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CollectionGridItem } from '@/components/collection/CollectionGridItem';

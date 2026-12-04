@@ -1,4 +1,4 @@
-import { GlassBackground, PrimaryButton, TextButton } from '@/components/glass';
+import { GlassBackground, PrimaryButton, SecondaryButton } from '@/components/glass';
 import { AuthCardLayout } from '@/components/layout/AuthCardLayout';
 import { AppLogo } from '@/components/layout/AppLogo';
 import { LoadingView } from '@/components/layout/LoadingView';
@@ -32,7 +32,7 @@ export default function HomeScreen() {
     <AuthCardLayout centered footer={
       <>
         <PrimaryButton label="はじめる" onPress={() => router.navigate('/sign-up')} />
-        <TextButton label="ログイン" onPress={() => router.navigate('/sign-in')} />
+        <SecondaryButton fullWidth label="ログイン" style={{ marginTop: 4 }} onPress={() => router.navigate('/sign-in')} />
       </>
     }>
       <AppLogo />

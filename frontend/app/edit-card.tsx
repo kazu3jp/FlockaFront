@@ -1,7 +1,7 @@
 import { FormField, LinkEditor, useLinkEditor } from '@/components/card/CardFormParts';
-import { CardFormScreen, FormPrimaryButton } from '@/components/card/CardFormScreen';
+import { CardFormScreen } from '@/components/card/CardFormScreen';
 import { pickCardImage } from '@/components/card/pickCardImage';
-import { AppText, MeishiCard, SecondaryButton, TextButton } from '@/components/glass';
+import { AppText, MeishiCard, PrimaryButton, SecondaryButton, TextButton } from '@/components/glass';
 import { colors, spacing } from '@/constants/theme';
 import { alertAndGoBack, confirmAlert } from '@/utils/alert';
 import { apiClient, type Card } from '@/utils/api';
@@ -149,7 +149,7 @@ export default function EditCard() {
       busy={busy}
       footer={
         <>
-          <FormPrimaryButton label="保存する" loading={updating} disabled={deleting || !cardName.trim()} onPress={handleUpdateCard} />
+          <PrimaryButton label="保存する" loading={updating} disabled={deleting || !cardName.trim()} onPress={handleUpdateCard} />
           <TextButton label="この名刺を削除" tone="danger" loading={deleting} disabled={updating} onPress={handleDeleteCard} />
         </>
       }>

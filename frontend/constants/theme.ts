@@ -34,6 +34,14 @@ export const colors = {
   hairline: 'rgba(17,17,19,0.1)',
   scrim: 'rgba(17,17,19,0.35)',
   danger: '#C2410C',
+  /** 名刺の左上に重ねる小さなラベルの地（黒 78%） */
+  cardTag: 'rgba(17,17,19,0.78)',
+  /** カメラの枠の地（カメラが映るまでのグラデーション） */
+  cameraFrom: '#4A4A52',
+  cameraTo: '#111113',
+  /** 進んだステップのドット */
+  stepDone: 'rgba(17,17,19,0.45)',
+  stepTodo: 'rgba(17,17,19,0.2)',
   /** 名刺のプレースホルダーのグラデーション */
   cardFrom: '#F2F5F8',
   cardTo: '#D5DDE5',
@@ -44,6 +52,8 @@ export const radii = {
   card: 22,
   cardMd: 12,
   cardSm: 6,
+  /** 極小の名刺（「○○の名刺で交換」の見本） */
+  cardXs: 3,
   field: 16,
   panel: 28,
   sheet: 36,
@@ -66,6 +76,8 @@ export const fonts = {
  * 欧文も Zen Kaku Gothic New で揃えるので fontWeight は指定しない（fontFamily で太さを選ぶ）。
  */
 export const type = {
+  /** 特大見出し（名刺の詳細・作成の確認の名前。モック 36/700） */
+  hero: { fontFamily: fonts.bold, fontSize: 36, lineHeight: 44, letterSpacing: 0.5, color: colors.text },
   /** 大見出し（ログインなど画面の主題） */
   display: { fontFamily: fonts.bold, fontSize: 28, lineHeight: 36, color: colors.text },
   /** 見出し */
@@ -80,6 +92,8 @@ export const type = {
   captionBold: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 18, color: colors.text },
   /** 極小（英字ラベル） */
   label: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 14, letterSpacing: 3, color: colors.secondaryText },
+  /** 名刺の上の小さなラベル（10/700） */
+  tag: { fontFamily: fonts.bold, fontSize: 10, lineHeight: 14, color: colors.white },
 } as const satisfies Record<string, TextStyle>;
 
 function shadow(y: number, blur: number, opacity: number, elevation: number): ViewStyle {

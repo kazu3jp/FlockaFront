@@ -1,5 +1,3 @@
-import { StyleSheet } from 'react-native';
-
 import { MeishiCard } from '@/components/glass';
 import { apiClient } from '@/utils/api';
 
@@ -17,15 +15,10 @@ export function ExchangeCardThumbnail({ imageUrl, imageKey, width = 26, height =
   return (
     <MeishiCard
       uri={uri}
-      size="sm"
+      size="xs"
       width={width}
-      shadow={false}
-      style={[styles.thumbnail, { height, aspectRatio: undefined }]}
+      style={{ height, aspectRatio: undefined }}
       accessibilityLabel="交換に使った名刺"
     />
   );
 }
-
-const styles = StyleSheet.create({
-  thumbnail: { borderRadius: 3 },
-});

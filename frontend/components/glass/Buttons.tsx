@@ -1,6 +1,7 @@
 import { colors, fonts, radii, spacing } from '@/constants/theme';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type PressableProps } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View, type PressableProps } from 'react-native';
+import { Pressable } from './Pressable';
 
 import { GlassSurface } from './GlassSurface';
 import { Icon, type IconName } from './Icon';
@@ -42,12 +43,32 @@ export function PrimaryButton({ label, loading = false, disabled, style, accessi
   );
 }
 
+export type SecondaryButtonProps = ButtonProps & {
+  /**
+   * glass: すりガラスのピル（既定）/
+   * onDark: カメラなど暗い面の上に置く白いピル（すりガラスだと濁るため）
+   */
+  tone?: 'glass' | 'onDark';
+  /** 幅いっぱい（高さ 52・15/700。はじめの画面の「ログイン」など、主ボタンと並べる副ボタン） */
+  fullWidth?: boolean;
+};
+
 /**
  * サブ操作。小さなすりガラスのピル（高さ 44）。中身の幅で、中央に置かれる。
- * 主ボタンと並べて幅いっぱいにしない。
+ * fullWidth で主ボタンと同じ寸法のすりガラスのボタンになる。
  */
-export function SecondaryButton({ label, loading = false, disabled, style, accessibilityState, icon, ...props }: ButtonProps) {
+export function SecondaryButton({
+  label, loading = false, disabled, style, accessibilityState, icon, tone = 'glass', fullWidth = false, ...props
+}: SecondaryButtonProps) {
   const unavailable = loading || disabled === true;
+  const content = loading
+    ? <ActivityIndicator color={colors.text} />
+    : (
+      <View style={styles.content}>
+        {icon && <Icon name={icon} size={18} />}
+        <Text style={[styles.secondaryLabel, fullWidth && styles.secondaryLabelLarge]} numberOfLines={1}>{label}</Text>
+      </View>
+    );
   return (
     <Pressable
       accessibilityLabel={label}
@@ -56,20 +77,21 @@ export function SecondaryButton({ label, loading = false, disabled, style, acces
       accessibilityState={{ ...accessibilityState, busy: loading, disabled: unavailable }}
       disabled={unavailable}
       style={(state) => [
-        styles.secondaryPressable,
+        fullWidth ? styles.secondaryFull : styles.secondaryPressable,
         (unavailable || state.pressed) && styles.dimmed,
         typeof style === 'function' ? style(state) : style,
       ]}>
-      <GlassSurface radius={radii.pill} tone="soft" style={styles.secondary}>
-        {loading
-          ? <ActivityIndicator color={colors.text} />
-          : (
-            <View style={styles.content}>
-              {icon && <Icon name={icon} size={18} />}
-              <Text style={styles.secondaryLabel} numberOfLines={1}>{label}</Text>
-            </View>
-          )}
-      </GlassSurface>
+      {tone === 'onDark'
+        ? <View style={[styles.secondary, styles.onDark, fullWidth && styles.secondaryLarge]}>{content}</View>
+        : (
+          <GlassSurface
+            radius={fullWidth ? 26 : radii.pill}
+            tone={fullWidth ? 'light' : 'soft'}
+            intensity={fullWidth ? 16 : undefined}
+            style={[styles.secondary, fullWidth && styles.secondaryLarge]}>
+            {content}
+          </GlassSurface>
+        )}
     </Pressable>
   );
 }
@@ -122,13 +144,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   content: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs },
-  primaryLabel: { fontFamily: fonts.bold, fontSize: 15, color: colors.white, textAlign: 'center' },
-  unavailable: { opacity: 0.35 },
+  primaryLabel: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 22, color: colors.white, textAlign: 'center' },
+  // 押せない状態: 黒のまま薄く（灰色の帯に見えないよう、地を少し透かす程度）。白い文字は読めるまま
+  unavailable: { backgroundColor: 'rgba(17,17,19,0.32)' },
   pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
   secondaryPressable: { alignSelf: 'center' },
+  secondaryFull: { alignSelf: 'stretch' },
   secondary: { height: 44, paddingHorizontal: spacing.sm, alignItems: 'center', justifyContent: 'center' },
-  secondaryLabel: { fontFamily: fonts.bold, fontSize: 13, color: colors.text },
+  secondaryLarge: { height: 52, paddingHorizontal: spacing.md },
+  onDark: { paddingHorizontal: spacing.md, borderRadius: radii.pill, backgroundColor: colors.white },
+  secondaryLabelLarge: { fontSize: 15, lineHeight: 22 },
+  secondaryLabel: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 18, color: colors.text },
   text: { minHeight: 44, paddingHorizontal: spacing.xs, alignSelf: 'center', alignItems: 'center', justifyContent: 'center' },
-  textLabel: { fontFamily: fonts.bold, fontSize: 13 },
+  textLabel: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 18 },
   dimmed: { opacity: 0.5 },
 });

@@ -51,12 +51,16 @@ export function GlassSurface({
         { borderRadius: radius, borderColor: tone === 'dark' ? colors.glassOnDarkBorder : colors.glassBorder },
         isAndroid && tone !== 'dark' && styles.androidEdge,
         style,
+        // Android の elevation の影は半透明の面を透けて中に灰色く写る（面が濁った灰色の板に見える）。
+        // すりガラスには影を付けず、縁で面を見せる
+        isAndroid && styles.noElevation,
       ]}>
       <View pointerEvents="none" style={[styles.backdrop, corners]} aria-hidden>
+        {/* Web の backdrop-filter は親の overflow と角丸で切り抜かれないことがあるので、層それぞれにも角丸を付ける */}
         {!isAndroid && blur > 0 && (
-          <BlurView intensity={blur} tint={tone === 'dark' ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
+          <BlurView intensity={blur} tint={tone === 'dark' ? 'dark' : 'light'} style={[StyleSheet.absoluteFill, corners]} />
         )}
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: tint }]} />
+        <View style={[StyleSheet.absoluteFill, corners, { backgroundColor: tint }]} />
       </View>
       {children}
     </View>
@@ -69,5 +73,6 @@ const styles = StyleSheet.create({
   root: { borderWidth: 1, zIndex: 0, ...(Platform.OS === 'web' ? ({ isolation: 'isolate' } as object) : null) },
   backdrop: { ...StyleSheet.absoluteFillObject, overflow: 'hidden', zIndex: -1 },
   // Android では縁が地と溶けるので、下側だけ少し濃くして面の輪郭を出す
+  noElevation: { elevation: 0 },
   androidEdge: { borderColor: 'rgba(255,255,255,0.95)', borderBottomColor: 'rgba(17,17,19,0.06)' },
 });

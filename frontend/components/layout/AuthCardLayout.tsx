@@ -2,7 +2,9 @@ import { AppText, GlassBackground, GlassIconButton, StepDots } from '@/component
 import { SCREEN_GUTTER, spacing } from '@/constants/theme';
 import { Stack } from 'expo-router';
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+
+import { KeyboardAvoidingArea } from './KeyboardAvoidingArea';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type AuthCardLayoutProps = {
@@ -23,7 +25,7 @@ type AuthCardLayoutProps = {
 /**
  * 認証まわりの画面の枠（モック SignIn / SignUp / Verify / Welcome）。
  * 上: 戻る＋ステップ、中: 見出しと入力欄（スクロール）、下: 固定の操作。
- * キーボードが出たら KeyboardAvoidingView で下の操作ごと押し上げ、
+ * キーボードが出たら KeyboardAvoidingArea で下の操作ごと押し上げ、
  * 入力欄はスクロールの中に置くので、フォーカス中の欄と主ボタンが両方見える。
  */
 export function AuthCardLayout({ title, subtitle, step, onBack, centered = false, children, footer }: AuthCardLayoutProps) {
@@ -33,18 +35,14 @@ export function AuthCardLayout({ title, subtitle, step, onBack, centered = false
     <GlassBackground variant="auth">
       <Stack.Screen options={{ headerShown: false }} />
       <SafeAreaView style={styles.fill} edges={['top', 'bottom', 'left', 'right']}>
-        <KeyboardAvoidingView
-          style={styles.fill}
-          // iOS は余白で押し上げる。Android は softwareKeyboardLayoutMode が pan のため、高さを縮めて下の操作を見せる
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        >
+        <KeyboardAvoidingArea style={styles.fill}>
           <View style={styles.column}>
             {hasHeader && (
               <View style={styles.header}>
                 <View style={styles.side}>
                   {onBack && <GlassIconButton accessibilityLabel="戻る" name="back" onPress={onBack} />}
                 </View>
-                {step !== undefined && <StepDots count={3} current={step} />}
+                {step !== undefined && <StepDots progress count={3} current={step} />}
                 <View style={styles.side} />
               </View>
             )}
@@ -65,7 +63,7 @@ export function AuthCardLayout({ title, subtitle, step, onBack, centered = false
             </ScrollView>
             <View style={styles.footer}>{footer}</View>
           </View>
-        </KeyboardAvoidingView>
+        </KeyboardAvoidingArea>
       </SafeAreaView>
     </GlassBackground>
   );

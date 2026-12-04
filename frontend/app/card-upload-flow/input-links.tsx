@@ -1,8 +1,8 @@
 import { LinkEditor, PhotoThumb, useLinkEditor } from '@/components/card/CardFormParts';
-import { CardFormScreen, FormPrimaryButton } from '@/components/card/CardFormScreen';
+import { CardFormScreen } from '@/components/card/CardFormScreen';
 import { MAX_CARD_LINKS } from '@/components/card/cardLinks';
 import { useInputLinksParams } from '@/components/card/cardUploadFlow';
-import { AppText } from '@/components/glass';
+import { AppText, PrimaryButton } from '@/components/glass';
 import { spacing } from '@/constants/theme';
 import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
@@ -26,7 +26,7 @@ export default function InputLinks() {
       title="リンク"
       step={2}
       thumbnail={<PhotoThumb uri={imageUri} />}
-      footer={<FormPrimaryButton label="確認へ" disabled={!imageUri || !name?.trim()} onPress={review} />}>
+      footer={<PrimaryButton label="確認へ" disabled={!imageUri || !name?.trim()} onPress={review} />}>
       <View style={styles.section}>
         <AppText variant="caption">
           受け取った人が開けるリンク（任意・{editor.links.length} / {MAX_CARD_LINKS}）

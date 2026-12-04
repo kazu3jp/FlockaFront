@@ -1,5 +1,6 @@
+import { PrimaryButton } from '@/components/glass';
 import { FormField, PhotoThumb } from '@/components/card/CardFormParts';
-import { CardFormScreen, FormPrimaryButton } from '@/components/card/CardFormScreen';
+import { CardFormScreen } from '@/components/card/CardFormScreen';
 import { pushInputLinks, useInputBasicInfoParams } from '@/components/card/cardUploadFlow';
 import { useState } from 'react';
 
@@ -17,7 +18,7 @@ export default function InputBasicInfo() {
       step={1}
       thumbnail={<PhotoThumb uri={imageUri} />}
       footer={
-        <FormPrimaryButton
+        <PrimaryButton
           label="次へ"
           disabled={!hasName || !imageUri}
           onPress={() => pushInputLinks({ imageUri, name, bio })}

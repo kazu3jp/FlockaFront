@@ -1,15 +1,15 @@
-import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Alert, Linking, Modal, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable } from '@/components/glass/Pressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CollectionCardImage } from '@/components/collection/CollectionGridItem';
 import { CollectionState } from '@/components/collection/CollectionStates';
+import { KeyboardAvoidingArea } from '@/components/layout/KeyboardAvoidingArea';
 import { ExchangeCardThumbnail } from '@/components/collection/ExchangeCardThumbnail';
 import {
-  AppText, Chip, GlassBackground, GlassIconButton, GlassSurface, GlassTextField, Icon,
+  AppText, CardBackdrop, Chip, GlassBackground, GlassIconButton, GlassSurface, GlassTextField, Icon,
   MeishiCard, PrimaryButton, ScreenHeader, Sheet, TextButton,
 } from '@/components/glass';
 import { colors, radii, SCREEN_GUTTER, spacing, type as typeScale } from '@/constants/theme';
@@ -150,14 +150,7 @@ export default function CardDetail() {
   return (
     <GlassBackground>
       <Stack.Screen options={{ headerShown: false }} />
-      {/* 名刺の画像を大きくぼかして地に敷く（モックの「名刺から取った色の写真」） */}
-      {!!imageUri && (
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <Image source={{ uri: imageUri }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={40} cachePolicy="memory-disk" />
-          <View style={[StyleSheet.absoluteFill, styles.wash]} />
-        </View>
-      )}
-      <LinearGradient pointerEvents="none" colors={['rgba(17,17,19,0.22)', 'rgba(17,17,19,0)']} style={[styles.topShade, { height: insets.top + 160 }]} />
+      <CardBackdrop uri={imageUri} />
 
       <ScrollView
         contentContainerStyle={styles.content}
@@ -191,7 +184,7 @@ export default function CardDetail() {
             <>
               <View style={styles.identity}>
                 <View style={styles.nameBlock}>
-                  <AppText variant="display" accessibilityRole="header" style={styles.name}>{exchangeData.card.card_name}</AppText>
+                  <AppText variant="hero">{exchangeData.card.card_name}</AppText>
                   {!!exchangeData.card.bio && <AppText tone="secondary">{exchangeData.card.bio}</AppText>}
                 </View>
                 <GlassIconButton
@@ -278,8 +271,9 @@ export default function CardDetail() {
         <TextButton label="キャンセル" tone="muted" onPress={() => setMenuVisible(false)} />
       </Sheet>
 
-      <Modal visible={modalVisible} transparent animationType="fade" onRequestClose={closeMemo}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.overlay}>
+      <Modal visible={modalVisible} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={closeMemo}>
+        {/* Android のモーダルは画面がずれない（pan が効かない）ので、下を空けて保存・キャンセルを見せる */}
+        <KeyboardAvoidingArea style={styles.overlay}>
           <GlassSurface radius={radii.panel} style={styles.editor} accessibilityViewIsModal>
             <GlassTextField
               label="メモ"
@@ -294,16 +288,13 @@ export default function CardDetail() {
             <PrimaryButton label="保存" loading={updating} onPress={handleUpdateMemo} />
             <TextButton label="キャンセル" tone="muted" disabled={updating} onPress={closeMemo} />
           </GlassSurface>
-        </KeyboardAvoidingView>
+        </KeyboardAvoidingArea>
       </Modal>
     </GlassBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  // ぼかした名刺の色を淡くして、文字とすりガラスが読めるようにする
-  wash: { backgroundColor: colors.background, opacity: 0.45 },
-  topShade: { position: 'absolute', top: 0, left: 0, right: 0 },
   header: { position: 'absolute', left: 0, right: 0 },
   content: { flexGrow: 1 },
   // 名刺を上の空きの中央に置く。シートの角丸の分だけ下に余白を足す
@@ -316,8 +307,6 @@ const styles = StyleSheet.create({
   },
   identity: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm },
   nameBlock: { flex: 1, gap: spacing.xxs },
-  // モックの名前は 36/700。文字の段階の display（28）を大きくして使う
-  name: { fontSize: 36, lineHeight: 44, letterSpacing: 0.5 },
   links: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   exchangeCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   shrink: { flexShrink: 1 },

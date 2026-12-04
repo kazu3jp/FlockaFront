@@ -1,9 +1,10 @@
-import { AppText, GlassSurface, GlassTextField, Icon, SecondaryButton, type GlassTextFieldProps } from '@/components/glass';
+import { AppText, Chip, GlassTextField, Icon, SecondaryButton, type GlassTextFieldProps } from '@/components/glass';
 import { colors, radii, spacing } from '@/constants/theme';
 import type { CardLink } from '@/utils/api';
 import { Image } from 'expo-image';
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
+import { Pressable } from '@/components/glass/Pressable';
 
 import { hasUrlBody, MAX_CARD_LINKS, normalizeLinkInput, removeLinkAt, withUrlScheme } from './cardLinks';
 
@@ -122,27 +123,17 @@ export function LinkEditor({ editor, disabled = false, showLabel = true }: {
       )}
       <View style={styles.pills} accessibilityRole="list">
         {links.map((link, index) => (
-          <GlassSurface key={`${index}-${link.url}`} radius={radii.pill} tone="soft" intensity={0} style={styles.pill}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${link.title}を直す`}
-              accessibilityHint={link.url}
-              disabled={disabled}
-              onPress={() => edit(index)}
-              style={({ pressed }) => [styles.pillLabel, pressed && styles.pressed]}>
-              <Icon name="link" size={14} strokeWidth={2} />
-              <AppText variant="captionBold" numberOfLines={1} style={styles.pillText}>{link.title}</AppText>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${link.title}を外す`}
-              disabled={disabled}
-              hitSlop={6}
-              onPress={() => remove(index)}
-              style={({ pressed }) => [styles.pillRemove, pressed && styles.pressed]}>
-              <Icon name="close" size={14} color={colors.secondaryText} strokeWidth={2} />
-            </Pressable>
-          </GlassSurface>
+          <Chip
+            key={`${index}-${link.url}`}
+            size="lg"
+            icon="link"
+            label={link.title}
+            accessibilityLabel={`${link.title}を直す`}
+            accessibilityHint={link.url}
+            disabled={disabled}
+            onPress={() => edit(index)}
+            onRemove={() => remove(index)}
+          />
         ))}
         {!isFull && !open && (
           <Pressable
@@ -199,9 +190,6 @@ const styles = StyleSheet.create({
   labelRow: { flexDirection: 'row', justifyContent: 'space-between' },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   pill: { height: 40, borderRadius: radii.pill, flexDirection: 'row', alignItems: 'center', maxWidth: '100%' },
-  pillLabel: { flexDirection: 'row', alignItems: 'center', gap: 6, height: '100%', paddingLeft: 14, flexShrink: 1 },
-  pillText: { flexShrink: 1 },
-  pillRemove: { width: 32, height: 40, alignItems: 'center', justifyContent: 'center', marginRight: 4 },
   addPill: {
     paddingHorizontal: 14,
     gap: 6,
